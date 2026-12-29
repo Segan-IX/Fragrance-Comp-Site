@@ -1,4 +1,5 @@
 from itertools import combinations
+from typing import Literal
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Query
@@ -212,3 +213,110 @@ def similar(perfume_id: str, limit: int = Query(10, ge=1, le=50)):
     return {"perfume": {"brand": target["brand"], "name": target["name"]},
             "note": "Algorithmic estimate, not a measure of how they smell",
             "similar": matches[:limit]}
+
+
+SEARCH_SQL = """
+WITH query AS (SELECT lower(unaccent(%(q)s)) AS q),
+catalogue AS (
+    SELECT p.id, p.scento_id, p.concentration, b.name AS brand, p.name,
+           lower(unaccent(p.name)) AS n,
+           lower(unaccent(b.name)) AS bn,
+           lower(unaccent(b.name || ' ' || p.name)) AS full_name
+    FROM perfumes p JOIN brands b ON b.id = p.brand_id
+),
+ranked AS (
+    SELECT c.*,
+        CASE
+            WHEN c.n = q.q OR c.full_name = q.q THEN 1
+            WHEN strpos(c.full_name, q.q) > 0 THEN 2
+            WHEN EXISTS (
+                SELECT 1 FROM formulations f
+                JOIN formulation_notes fn ON fn.formulation_id = f.id
+                JOIN notes nt ON nt.id = fn.note_id
+                WHERE f.perfume_id = c.id AND lower(unaccent(nt.name)) = q.q
+            ) THEN 3
+            WHEN word_similarity(q.q, c.full_name) >= 0.5 THEN 4
+        END AS tier,
+        word_similarity(q.q, c.full_name) AS closeness
+    FROM catalogue c CROSS JOIN query q
+)
+SELECT scento_id, brand, name, concentration, tier, count(*) OVER () AS total
+FROM ranked
+WHERE tier IS NOT NULL
+ORDER BY tier, closeness DESC, brand, name
+LIMIT %(limit)s
+"""
+
+MATCH_TYPES = {1: "exact", 2: "name or brand", 3: "note", 4: "close spelling"}
+
+
+@app.get("/search")
+def search(q: str = Query(min_length=2, max_length=100),
+           limit: int = Query(20, ge=1, le=50)):
+    with connect() as conn:
+        rows = conn.execute(
+            SEARCH_SQL, {"q": q.strip(), "limit": limit}).fetchall()
+    total = rows[0]["total"] if rows else 0
+    for row in rows:
+        row["match"] = MATCH_TYPES[row.pop("tier")]
+        del row["total"]
+    return {"query": q, "total": total, "results": rows}
+
+
+FILTER_SQL = """
+WITH matching AS (
+    SELECT p.scento_id, b.name AS brand, p.name, p.concentration, p.family
+    FROM perfumes p JOIN brands b ON b.id = p.brand_id
+    WHERE (%(brands)s::text[] IS NULL OR lower(b.name) = ANY(%(brands)s))
+      AND (%(concentrations)s::text[] IS NULL
+           OR p.concentration = ANY(%(concentrations)s))
+      AND (%(families)s::text[] IS NULL OR lower(p.family) = ANY(%(families)s))
+      AND (%(notes)s::text[] IS NULL OR (
+            SELECT count(DISTINCT n.id)
+            FROM formulations f
+            JOIN formulation_notes fn ON fn.formulation_id = f.id
+            JOIN notes n ON n.id = fn.note_id
+            WHERE f.perfume_id = p.id AND lower(n.name) = ANY(%(notes)s)
+          ) >= %(needed)s)
+)
+SELECT *, count(*) OVER () AS total
+FROM matching
+ORDER BY brand, name, concentration
+LIMIT %(limit)s OFFSET %(offset)s
+"""
+
+
+def as_list(text):
+    """Turn "Vanilla, Musk" into ["vanilla", "musk"], or None if empty."""
+    items = list(dict.fromkeys(
+        i.strip().lower() for i in (text or "").split(",") if i.strip()
+    ))
+    return items or None
+
+
+@app.get("/filter")
+def filter_perfumes(
+    brand: str | None = None,
+    concentration: str | None = None,
+    family: str | None = None,
+    notes: str | None = None,
+    match: Literal["all", "any"] = "all",
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=50),
+):
+    wanted = as_list(notes)
+    params = {
+        "brands": as_list(brand),
+        "concentrations": as_list(concentration),
+        "families": as_list(family),
+        "notes": wanted,
+        "needed": len(wanted) if wanted and match == "all" else 1,
+        "limit": limit,
+        "offset": (page - 1) * limit,
+    }
+    with connect() as conn:
+        rows = conn.execute(FILTER_SQL, params).fetchall()
+    total = rows[0]["total"] if rows else 0
+    for row in rows:
+        del row["total"]
+    return {"total": total, "page": page, "results": rows}
