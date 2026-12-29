@@ -20,12 +20,16 @@ def load_perfume(cur, row):
 
     cur.execute(
         """INSERT INTO perfumes
-               (brand_id, scento_id, name, concentration, family, release_year)
-           VALUES (%s, %s, %s, %s, %s, %s)
+               (brand_id, scento_id, name, concentration, family, release_year,
+                source_url, source_id, collected_on, publication_status)
+           VALUES (%s, %s, %s, %s, %s, %s, %s,
+                   (SELECT id FROM sources WHERE name = 'Scento'),
+                   CURRENT_DATE, 'published')
            ON CONFLICT (scento_id) DO NOTHING
            RETURNING id""",
         (brand_id, row["Scento ID"], row["Perfume"], row["Concentration"],
-         row["Family"], int(row["Release year"]) if row["Release year"] else None),
+         row["Family"], int(row["Release year"]) if row["Release year"] else None,
+         row.get("Source URL")),
     )
     result = cur.fetchone()
     if result is None:
@@ -49,7 +53,7 @@ def load_perfume(cur, row):
 
 
 def main():
-    filename = sys.argv[1] if len(sys.argv) > 1 else "perfumes_20.csv"
+    filename = sys.argv[1] if len(sys.argv) > 1 else "launch_set.csv"
     password = getpass("PostgreSQL password: ")
     added = 0
     with psycopg.connect(dbname="perfume", user="postgres",

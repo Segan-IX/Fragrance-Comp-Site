@@ -1,0 +1,115 @@
+"""The web addresses. Run with: python -m uvicorn main:app --reload"""
+from itertools import combinations
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query
+
+from comparison import compare_notes, differs, related_notes
+from database import (FILTER_SQL, SEARCH_SQL, connect, fetch,
+                      fetch_note_parents)
+from similarity import similarity
+
+app = FastAPI(title="Perfume database")
+
+
+@app.get("/compare")
+def compare(perfumes: str = Query(examples=["creed-aventus,ysl-libre"])):
+    ids = [i.strip() for i in perfumes.split(",") if i.strip()]
+    if not 2 <= len(ids) <= 4 or len(set(ids)) != len(ids):
+        raise HTTPException(400, "Choose 2 to 4 different perfumes")
+
+    found = fetch(ids)
+    missing = set(ids) - {p["scento_id"] for p in found}
+    if missing:
+        raise HTTPException(404, f"Not found: {', '.join(sorted(missing))}")
+
+    parents = fetch_note_parents()
+    return {
+        "perfumes": found,
+        "differences": {f: differs(found, f)
+                        for f in ("brand", "concentration", "family", "release_year")},
+        "notes": compare_notes(found),
+        "related_notes": related_notes(found, parents),
+        "similarity": [similarity(a, b, parents)
+                       for a, b in combinations(found, 2)],
+    }
+
+
+@app.get("/similar/{perfume_id}")
+def similar(perfume_id: str, limit: int = Query(10, ge=1, le=50)):
+    perfumes = fetch(None)
+    target = next((p for p in perfumes if p["scento_id"] == perfume_id), None)
+    if target is None:
+        raise HTTPException(404, f"Not found: {perfume_id}")
+
+    parents = fetch_note_parents()
+    matches = []
+    for other in perfumes:
+        if other is target:
+            continue
+        result = similarity(target, other, parents)
+        if result["score"] is not None:
+            matches.append({"scento_id": other["scento_id"],
+                            "brand": other["brand"], "name": other["name"],
+                            "label": other["label"],
+                            "source_url": other["source_url"],
+                            "attribution": other["attribution"],
+                            "score": result["score"],
+                            "weight_used": result["weight_used"],
+                            "parts": result["parts"]})
+    matches.sort(key=lambda m: (-m["score"], -m["parts"]["notes"], m["scento_id"]))
+    return {"perfume": {key: target[key] for key in
+                        ("brand", "name", "label", "source_url", "attribution")},
+            "note": "Algorithmic estimate, not a measure of how they smell",
+            "similar": matches[:limit]}
+
+
+MATCH_TYPES = {1: "exact", 2: "name or brand", 3: "note", 4: "close spelling"}
+
+
+@app.get("/search")
+def search(q: str = Query(min_length=2, max_length=100),
+           limit: int = Query(20, ge=1, le=50)):
+    with connect() as conn:
+        rows = conn.execute(SEARCH_SQL, {"q": q.strip(), "limit": limit}).fetchall()
+    total = rows[0]["total"] if rows else 0
+    for row in rows:
+        row["match"] = MATCH_TYPES[row.pop("tier")]
+        del row["total"]
+    return {"query": q, "total": total, "results": rows}
+
+
+def as_list(text):
+    """Turn "Vanilla, Musk" into ["vanilla", "musk"], or None if empty."""
+    items = list(dict.fromkeys(
+        i.strip().lower() for i in (text or "").split(",") if i.strip()
+    ))
+    return items or None
+
+
+@app.get("/filter")
+def filter_perfumes(
+    brand: str | None = None,
+    concentration: str | None = None,
+    family: str | None = None,
+    notes: str | None = None,
+    match: Literal["all", "any"] = "all",
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=50),
+):
+    wanted = as_list(notes)
+    params = {
+        "brands": as_list(brand),
+        "concentrations": as_list(concentration),
+        "families": as_list(family),
+        "notes": wanted,
+        "needed": len(wanted) if wanted and match == "all" else 1,
+        "limit": limit,
+        "offset": (page - 1) * limit,
+    }
+    with connect() as conn:
+        rows = conn.execute(FILTER_SQL, params).fetchall()
+    total = rows[0]["total"] if rows else 0
+    for row in rows:
+        del row["total"]
+    return {"total": total, "page": page, "results": rows}
