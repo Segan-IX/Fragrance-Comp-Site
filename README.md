@@ -48,7 +48,13 @@ python -m uvicorn main:app --reload    # start the server (Ctrl+C stops it)
 python -m unittest -v                  # run the tests
 ```
 
-## Hosting
+## GitHub Pages
+
+`python build_pages.py` writes a copy of the site to `docs/` that needs no server:
+`pages/engine.js` does the search, filtering and comparison in the browser. Commit
+`docs/`, then in the repository's Settings, under Pages, deploy from `main` and `/docs`.
+
+## Hosting with Python
 
 The site runs on any Python host with a PostgreSQL database.
 
