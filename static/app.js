@@ -377,6 +377,7 @@ async function about() {
         <h2>Where the data comes from</h2><p>The <a href="https://www.scento.com/perfume-database">Scento Perfume Database</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Only perfumes with a concentration and all three note levels are shown. Entries have not been independently verified, and each one says so.</p>
         <h2>What is missing</h2><p>Most release years and perfumers are unknown. There are no accords, bottle sizes, gender labels or availability details yet.</p>
         <h2>Photographs</h2><p>There are none yet.</p>
+        <h2>Privacy</h2><p>There are no accounts, ads or tracking by EDC. Your comparison list and theme are kept in your own browser. Fonts load from Google Fonts, and the company hosting the site keeps ordinary server logs.</p>
       </div>`;
   };
 }

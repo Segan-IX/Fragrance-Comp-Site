@@ -1,10 +1,16 @@
 """Everything that talks to PostgreSQL."""
+import os
+
 import psycopg
 from psycopg.rows import dict_row
 
 
 def connect():
-    # The password is read from the PGPASSWORD environment variable.
+    # A hosted site sets DATABASE_URL. On your own computer it is not set, and the
+    # password is read from the PGPASSWORD environment variable.
+    url = os.environ.get("DATABASE_URL")
+    if url:
+        return psycopg.connect(url, row_factory=dict_row)
     return psycopg.connect(dbname="perfume", user="postgres",
                            host="localhost", row_factory=dict_row)
 

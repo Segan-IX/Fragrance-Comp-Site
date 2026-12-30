@@ -48,6 +48,14 @@ python -m uvicorn main:app --reload    # start the server (Ctrl+C stops it)
 python -m unittest -v                  # run the tests
 ```
 
+## Hosting
+
+The site runs on any Python host with a PostgreSQL database.
+
+- Build: `pip install -r requirements.txt`
+- Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- Set `DATABASE_URL` to the database's connection string (keep it out of the code).
+
 ## Public pages
 
 Open `http://127.0.0.1:8000` with the server running. The pages are in `static/`
