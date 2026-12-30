@@ -275,3 +275,63 @@ footer > .themes { margin-bottom: 2rem; }
   .compare .corner, .compare tbody th { width: 7.5rem; }
   .compare thead a { font-size: 1.2rem; }
 }
+
+/* ---------- motion ---------- */
+:root { --ease: cubic-bezier(.2, .7, .2, 1); --quick: .2s; --smooth: .45s; }
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes leave { to { opacity: 0; } }
+@keyframes grow { from { scale: 0 1; } }
+@keyframes drop { from { opacity: 0; translate: 0 -8px; scale: .98; } }
+@keyframes lift { from { translate: 0 100%; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* moving between pages: the header stays still while the content changes */
+  .masthead { view-transition-name: masthead; z-index: 25; }
+  .profile h1 { view-transition-name: title; width: fit-content; }
+  ::view-transition-group(*) { animation-duration: var(--smooth); animation-timing-function: var(--ease); }
+  :root[data-vt="page"]::view-transition-old(root) { animation: leave .18s ease both; }
+  :root[data-vt="page"]::view-transition-new(root) { animation: rise .5s var(--ease) .08s both; }
+  :root[data-vt="quiet"]::view-transition-old(root), :root[data-vt="quiet"]::view-transition-new(root),
+  :root[data-vt="theme"]::view-transition-old(root), :root[data-vt="theme"]::view-transition-new(root) { animation-duration: .35s; }
+
+  /* arriving */
+  .hero-copy > * { animation: rise .7s var(--ease) backwards; }
+  .hero-copy > :nth-child(2) { animation-delay: .06s; }
+  .hero-copy > :nth-child(3) { animation-delay: .12s; }
+  .hero-copy > :nth-child(4) { animation-delay: .18s; z-index: 1; }
+  .specimen { animation: rise .8s var(--ease) .2s backwards; }
+  .grid > li, .tiles > li, .cards > li, .directory > li, .shortcuts > a, .scores li, .chiplist > li {
+    animation: rise .55s var(--ease) calc(var(--i, 0) * 35ms) backwards; }
+  .pyramid dd a { display: inline-block; animation: rise .5s var(--ease) calc(var(--i, 0) * 45ms + .1s) backwards; }
+  .bars i, .scores li i { transform-origin: left; transform-box: fill-box; animation: grow .9s var(--ease) .2s backwards; }
+  .reveal { transition: opacity .7s var(--ease), translate .7s var(--ease); }
+  .reveal.waiting { opacity: 0; translate: 0 24px; }
+
+  /* panels */
+  #menu:not([hidden]), #top-search:not([hidden]) { animation: drop .25s var(--ease); transform-origin: top right; }
+  .results:not(:empty) { animation: drop .22s var(--ease); }
+  #tray:not([hidden]) { animation: lift .4s var(--ease); }
+  #status:not(:empty) { animation: fade .25s ease; }
+
+  /* touch and hover */
+  .card, .cards a, .directory a, .scores li {
+    transition: translate var(--quick) var(--ease), border-color var(--quick), box-shadow .3s var(--ease), background-color var(--quick); }
+  .btn, .go, .tool, .themes button, .chips button, .letters button {
+    transition: background-color var(--quick), border-color var(--quick), color var(--quick), scale var(--quick) var(--ease), filter var(--quick); }
+  .btn:active:not(:disabled), .go:active, .tool:active, .themes button:active { scale: .96; }
+  .go:hover, .btn.solid:hover { filter: brightness(1.08); }
+  .more .icon, .btn .icon, .go .icon, .shortcuts .icon { transition: translate .3s var(--ease), rotate .3s var(--ease); }
+  .more:hover .icon, .btn:hover .icon, .go:hover .icon { translate: 4px 0; }
+  .shortcuts a:hover .icon { translate: 0 -2px; rotate: -6deg; }
+  #theme-toggle .icon { transition: rotate .5s var(--ease); }
+  :root[data-mode="light"] #theme-toggle .icon { rotate: 180deg; }
+  .links a { border-bottom: 0; background: linear-gradient(var(--accent), var(--accent)) left bottom / 0 1px no-repeat; transition: background-size .35s var(--ease); }
+  .links a:hover, .links a[aria-current] { background-size: 100% 1px; }
+  .name, .results li > * { transition: translate var(--quick) var(--ease), background-color var(--quick); }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .grid > li:hover, .strip > li:hover, .cards a:hover, .directory a:hover, .shortcuts a:hover, .tiles a:hover {
+    translate: 0 -4px; box-shadow: 0 14px 30px -18px rgb(0 0 0 / .55); }
+  .results li > *:hover { translate: 4px 0; }
+}

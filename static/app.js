@@ -75,6 +75,7 @@ document.addEventListener("click", (event) => {
     b.setAttribute("aria-pressed", on);
     b.textContent = label(on);
   });
+  if (pick && !calm()) pick.animate([{ scale: 0.94 }, { scale: 1.04 }, { scale: 1 }], { duration: 320, easing: "ease-out" });
   showTray();
 });
 
@@ -576,6 +577,73 @@ async function missing() {
   throw new Error("404");
 }
 
+// ---------- motion ----------
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+let shownPath = null;   // the page on screen
+let morph = null;       // the perfume name that was clicked, to glide into the next title
+
+document.addEventListener("click", (e) => {
+  const to = e.target.closest('a[href^="#/perfume/"]');
+  morph = to && (to.querySelector(".name, strong, span") || to);
+}, true);
+
+// Swap pages with a cross-fade where the browser can; otherwise swap at once.
+function present(draw, path) {
+  const kind = path === shownPath ? "quiet" : "page";
+  const first = shownPath === null;
+  shownPath = path;
+  const update = () => { draw(); enliven(); };
+  if (first || calm() || !document.startViewTransition) return update();
+  const title = main.querySelector(".profile h1");
+  if (morph && morph.isConnected) {
+    if (title) title.style.viewTransitionName = "none";   // names must be unique
+    morph.style.viewTransitionName = "title";
+  }
+  morph = null;
+  document.documentElement.dataset.vt = kind;
+  const transition = document.startViewTransition(update);
+  transition.ready.catch(() => {});      // skipped transitions are not errors
+  transition.finished.catch(() => {});
+  return transition.updateCallbackDone;
+}
+
+let watcher;
+function enliven() {
+  // items arrive one after another
+  [".grid > li", ".tiles > li", ".cards > li", ".directory > li", ".chiplist > li",
+    ".pyramid dd a", ".shortcuts > a", ".scores li"].forEach((selector) =>
+    main.querySelectorAll(selector).forEach((el, i) => el.style.setProperty("--i", Math.min(i, 14))));
+  if (calm()) return;
+  main.querySelectorAll(".score").forEach(countUp);
+  // sections further down appear as they are reached
+  watcher?.disconnect();
+  if (!window.IntersectionObserver) return;
+  watcher = new IntersectionObserver((entries) => entries.forEach((entry) => {
+    if (!entry.isIntersecting) return;
+    entry.target.classList.remove("waiting");
+    watcher.unobserve(entry.target);
+  }), { rootMargin: "0px 0px -40px" });
+  main.querySelectorAll(".band, .section, .editorial").forEach((el) => {
+    if (el.getBoundingClientRect().top < innerHeight) return;
+    el.classList.add("reveal", "waiting");
+    watcher.observe(el);
+  });
+}
+
+function countUp(el) {
+  const text = el.firstChild;
+  const target = Number(text?.textContent);
+  if (!target) return;
+  const start = performance.now();
+  text.textContent = "0";
+  const step = (time) => {
+    const t = Math.min(1, Math.max(0, (time - start) / 900));
+    text.textContent = Math.round(target * (1 - (1 - t) ** 3));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 // ---------- routing ----------
 let current = 0;
 async function render() {
@@ -600,7 +668,7 @@ async function render() {
       note: () => detail("note", decodeURIComponent(id), params),
       perfumer: () => perfumerPage(decodeURIComponent(id)),
     }[page] || missing)();
-    if (mine === current) draw(); // ignore pages the visitor has already left
+    if (mine === current) await present(draw, path); // ignore pages the visitor has already left
   } catch (error) {
     if (mine !== current) return;
     main.innerHTML = `<div class="page-title"><h2>${error.message === "404"
@@ -632,9 +700,16 @@ render();
 
 // ---------- light, dark or follow the device ----------
 function setTheme(mode) {
-  document.documentElement.dataset.mode = mode;
-  try { localStorage.setItem("theme", mode); } catch {}
-  markTheme();
+  const apply = () => {
+    document.documentElement.dataset.mode = mode;
+    try { localStorage.setItem("theme", mode); } catch {}
+    markTheme();
+  };
+  if (calm() || !document.startViewTransition) return apply();
+  document.documentElement.dataset.vt = "theme";
+  const transition = document.startViewTransition(apply);
+  transition.ready.catch(() => {});
+  transition.finished.catch(() => {});
 }
 const lightNow = () => {
   const mode = document.documentElement.dataset.mode;
