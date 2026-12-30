@@ -3,10 +3,14 @@ from itertools import combinations
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.staticfiles import StaticFiles
 
 from comparison import compare_notes, differs, related_notes
 from database import (FILTER_SQL, SEARCH_SQL, connect, fetch,
-                      fetch_note_parents)
+                      fetch_brands, fetch_facets,
+                      fetch_note_parents, fetch_notes,
+                      fetch_perfumers)
+from scento_api import lookup
 from similarity import similarity
 
 app = FastAPI(title="Perfume database")
@@ -51,6 +55,8 @@ def similar(perfume_id: str, limit: int = Query(10, ge=1, le=50)):
         if result["score"] is not None:
             matches.append({"scento_id": other["scento_id"],
                             "brand": other["brand"], "name": other["name"],
+                            "concentration": other["concentration"],
+                            "family": other["family"],
                             "label": other["label"],
                             "source_url": other["source_url"],
                             "attribution": other["attribution"],
@@ -113,3 +119,44 @@ def filter_perfumes(
     for row in rows:
         del row["total"]
     return {"total": total, "page": page, "results": rows}
+
+
+@app.get("/perfume/{perfume_id}")
+def profile(perfume_id: str):
+    found = fetch([perfume_id])
+    if not found:
+        raise HTTPException(404, f"Not found: {perfume_id}")
+    return found[0]
+
+
+@app.get("/live/{perfume_id}")
+def live(perfume_id: str):
+    """Extra detail asked of Scento at the time of viewing. Never stored."""
+    found = fetch([perfume_id])   # only perfumes we publish can be looked up
+    if not found:
+        raise HTTPException(404, f"Not found: {perfume_id}")
+    return {"live": lookup(found[0])}
+
+
+@app.get("/facets")
+def facets():
+    return fetch_facets()
+
+
+@app.get("/brands")
+def brands():
+    return fetch_brands()
+
+
+@app.get("/notes")
+def notes():
+    return fetch_notes()
+
+
+@app.get("/perfumers")
+def perfumers():
+    return fetch_perfumers()
+
+
+# The public pages. Keep this last so the addresses above take priority.
+app.mount("/", StaticFiles(directory="static", html=True), name="site")

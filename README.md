@@ -1,6 +1,6 @@
-# Perfume database (MVP backend)
+# EDC (Eau de Contraste)
 
-A local backend to search, filter and compare 1,142 perfumes, and to find similar ones.
+A perfume comparison site: browse, search and compare 1,142 perfumes side by side.
 
 ## Data and credit
 
@@ -32,6 +32,8 @@ $env:PGPASSWORD = "your-password"   # never save the real one in a file
 & $psql -U postgres -d perfume -f add_audit.sql
 
 python load.py          # asks for the password
+& $psql -U postgres -d perfume -f add_details.sql   # brand and note descriptions
+& $psql -U postgres -d perfume -f add_perfumers.sql  # perfumers
 ```
 
 Run the `.sql` files once each, in this order. `add_publication.sql` shows `UPDATE 0`
@@ -45,6 +47,25 @@ Each new terminal needs `$env:PGPASSWORD` set again.
 python -m uvicorn main:app --reload    # start the server (Ctrl+C stops it)
 python -m unittest -v                  # run the tests
 ```
+
+## Public pages
+
+Open `http://127.0.0.1:8000` with the server running. The pages are in `static/`
+(`index.html`, `style.css`, `app.js`). Fonts load from Google Fonts.
+
+Themes: dark by default, with light and System options. Colours are the variables at the
+top of `style.css`.
+
+Images: there are none yet. A perfume, brand or note shows a photo when the data the
+server sends includes `image_url`. That needs a database field, the queries in
+`database.py` and `main.py` updated to return it, and a licence recorded per photo.
+
+## Live detail from Scento
+
+A perfume page asks the Scento Perfume API for extra detail (`scento_api.py`,
+`/live/{id}`). Answers are kept in memory for an hour and never written to the database,
+in line with https://www.scento.com/terms-of-service#perfume-api. If Scento is
+unreachable or the answer is for a different perfume, the section is left out.
 
 ## Addresses
 
@@ -79,6 +100,7 @@ checking every field.
 | `admin.py` | Status changes |
 | `load.py`, `launch_set.csv` | Data import |
 | `test_logic.py` | Tests |
+| `static/` | Public pages |
 
 ## Rules
 

@@ -45,6 +45,17 @@ def fetch(ids):
             position: [n["name"] for n in own if n["position"] == position]
             for position in ("top", "middle", "base")
         }
+    with connect() as conn:
+        credits = conn.execute(
+            """SELECT p.scento_id, m.name
+               FROM perfume_perfumers pp
+               JOIN perfumers m ON m.id = pp.perfumer_id
+               JOIN public_perfumes p ON p.id = pp.perfume_id
+               ORDER BY m.name""").fetchall()
+    for p in perfumes:
+        p["perfumers"] = [c["name"] for c in credits
+                          if c["scento_id"] == p["scento_id"]]
+
     if ids is None:
         return perfumes
     # Keep the order the user asked for
@@ -65,7 +76,7 @@ def fetch_note_parents():
 SEARCH_SQL = """
 WITH query AS (SELECT lower(unaccent(%(q)s)) AS q),
 catalogue AS (
-    SELECT p.id, p.scento_id, p.concentration, b.name AS brand, p.name,
+    SELECT p.id, p.scento_id, p.concentration, p.family, b.name AS brand, p.name,
            p.label, p.source_url, p.attribution,
            lower(unaccent(p.name)) AS n,
            lower(unaccent(b.name)) AS bn,
@@ -88,7 +99,7 @@ ranked AS (
         word_similarity(q.q, c.full_name) AS closeness
     FROM catalogue c CROSS JOIN query q
 )
-SELECT scento_id, brand, name, concentration, label, source_url,
+SELECT scento_id, brand, name, concentration, family, label, source_url,
        attribution, tier, count(*) OVER () AS total
 FROM ranked
 WHERE tier IS NOT NULL
@@ -119,3 +130,67 @@ FROM matching
 ORDER BY brand, name, concentration
 LIMIT %(limit)s OFFSET %(offset)s
 """
+
+
+def fetch_brands():
+    with connect() as conn:
+        return conn.execute(
+            """SELECT b.name, b.country, b.founded, b.about, count(*) AS perfumes
+               FROM brands b JOIN public_perfumes p ON p.brand_id = b.id
+               GROUP BY b.id ORDER BY lower(b.name)"""
+        ).fetchall()
+
+
+def fetch_notes():
+    with connect() as conn:
+        return conn.execute(
+            """SELECT n.name, n.material_family, n.smell,
+                      count(DISTINCT p.id) AS perfumes
+               FROM notes n
+               JOIN formulation_notes fn ON fn.note_id = n.id
+               JOIN formulations f ON f.id = fn.formulation_id
+               JOIN public_perfumes p ON p.id = f.perfume_id
+               GROUP BY n.id ORDER BY lower(n.name)"""
+        ).fetchall()
+
+
+def fetch_perfumers():
+    with connect() as conn:
+        rows = conn.execute(
+            """SELECT m.name AS perfumer, p.scento_id, p.name, b.name AS brand,
+                      p.concentration, p.family
+               FROM perfumers m
+               JOIN perfume_perfumers pp ON pp.perfumer_id = m.id
+               JOIN public_perfumes p ON p.id = pp.perfume_id
+               JOIN brands b ON b.id = p.brand_id
+               ORDER BY lower(m.name), p.name""").fetchall()
+    people = {}
+    for row in rows:
+        people.setdefault(row.pop("perfumer"), []).append(row)
+    return [{"name": name, "perfumes": works} for name, works in people.items()]
+
+
+def fetch_facets():
+    """The choices offered by the browse page's filters."""
+    with connect() as conn:
+        def column(sql):
+            return [r["value"] for r in conn.execute(sql).fetchall()]
+
+        return {
+            "total": conn.execute(
+                "SELECT count(*) AS n FROM public_perfumes").fetchone()["n"],
+            "brands": column(
+                """SELECT DISTINCT b.name AS value FROM public_perfumes p
+                   JOIN brands b ON b.id = p.brand_id ORDER BY 1"""),
+            "concentrations": column(
+                """SELECT DISTINCT concentration AS value
+                   FROM public_perfumes ORDER BY 1"""),
+            "families": column(
+                """SELECT DISTINCT family AS value FROM public_perfumes
+                   WHERE family IS NOT NULL ORDER BY 1"""),
+            "notes": column(
+                """SELECT DISTINCT n.name AS value FROM notes n
+                   JOIN formulation_notes fn ON fn.note_id = n.id
+                   JOIN formulations f ON f.id = fn.formulation_id
+                   JOIN public_perfumes p ON p.id = f.perfume_id ORDER BY 1"""),
+        }
