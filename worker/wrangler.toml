@@ -1,0 +1,6 @@
+name = "edc-fragrance-assistant"
+main = "src/index.js"
+compatibility_date = "2026-12-31"
+
+[vars]
+GEMINI_MODEL = "gemini-3.8-flash"

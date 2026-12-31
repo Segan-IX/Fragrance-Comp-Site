@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <script>/* theme: set before the page paints */
@@ -9,9 +10,12 @@
   <title>EDC | Eau de Contraste</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@96,700&family=Newsreader:opsz,wght@6..72,400..800&family=Figtree:wght@400..700&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@96,700&family=Newsreader:opsz,wght@6..72,400..800&family=Figtree:wght@400..700&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="masthead">
@@ -25,35 +29,57 @@
       <a href="#/compare" data-nav="compare">Compare</a>
     </nav>
     <button id="search-toggle" class="tool" aria-label="Search" aria-expanded="false">
-      <svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="20" cy="20" r="13"/><path d="M30 30l12 12"/></svg></button>
+      <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="20" cy="20" r="13" />
+        <path d="M30 30l12 12" />
+      </svg></button>
     <button id="theme-toggle" class="tool">
-      <svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="16"/><path d="M24 8a16 16 0 010 32z" fill="currentColor"/></svg></button>
+      <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="16" />
+        <path d="M24 8a16 16 0 010 32z" fill="currentColor" />
+      </svg></button>
     <button id="menu-toggle" class="tool" aria-label="Menu" aria-expanded="false">
-      <svg class="icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M6 12h36M6 24h36M6 36h36"/></svg></button>
+      <svg class="icon" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M6 12h36M6 24h36M6 36h36" />
+      </svg></button>
     <div id="top-search" class="finder" hidden></div>
     <nav id="menu" aria-label="More" hidden>
       <a href="#/">Home</a><a href="#/browse">Perfumes</a><a href="#/brands">Brands</a>
-      <a href="#/notes">Notes</a><a href="#/perfumers">Perfumers</a><a href="#/families">Families</a><a href="#/compare">Compare</a><a href="#/about">About</a>
-      <div class="themes" role="group" aria-label="Theme"><button type="button" data-set-mode="dark">Dark</button><button type="button" data-set-mode="light">Light</button><button type="button" data-set-mode="system">System</button></div>
+      <a href="#/notes">Notes</a><a href="#/perfumers">Perfumers</a><a href="#/families">Families</a><a
+        href="#/compare">Compare</a><a href="#/about">About</a>
+      <div class="themes" role="group" aria-label="Theme"><button type="button"
+          data-set-mode="dark">Dark</button><button type="button" data-set-mode="light">Light</button><button
+          type="button" data-set-mode="system">System</button></div>
     </nav>
   </header>
   <main id="main" tabindex="-1"></main>
   <footer>
-    <div class="themes" role="group" aria-label="Theme"><button type="button" data-set-mode="dark">Dark</button><button type="button" data-set-mode="light">Light</button><button type="button" data-set-mode="system">System</button></div>
+    <div class="themes" role="group" aria-label="Theme"><button type="button" data-set-mode="dark">Dark</button><button
+        type="button" data-set-mode="light">Light</button><button type="button" data-set-mode="system">System</button>
+    </div>
     <div class="foot">
-      <div><a class="wordmark" href="#/">EDC</a><p>Eau de Contraste. Perfume comparison.</p></div>
-      <nav aria-label="Explore"><strong>Explore</strong><a href="#/browse">Perfumes</a><a href="#/brands">Brands</a><a href="#/notes">Notes</a></nav>
-      <nav aria-label="More"><strong>More</strong><a href="#/families">Families</a><a href="#/perfumers">Perfumers</a><a href="#/compare">Compare</a><a href="#/about">About</a></nav>
+      <div><a class="wordmark" href="#/">EDC</a>
+        <p>Eau de Contraste. Perfume comparison.</p>
+      </div>
+      <nav aria-label="Explore"><strong>Explore</strong><a href="#/browse">Perfumes</a><a href="#/brands">Brands</a><a
+          href="#/notes">Notes</a></nav>
+      <nav aria-label="More"><strong>More</strong><a href="#/families">Families</a><a href="#/perfumers">Perfumers</a><a
+          href="#/compare">Compare</a><a href="#/about">About</a></nav>
     </div>
     <p>Data from the <a href="https://www.scento.com/perfume-database">Scento Perfume Database</a>,
-       licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-       Not independently verified.</p>
-    <p id="fra-credit" hidden>Includes the <a href="https://www.kaggle.com/datasets/olgagmiufana1/fragrantica-com-fragrance-dataset">Fragrantica.com Fragrance Dataset</a>
-       by olgagmiufana1 (cleaned, deduplicated and converted). The combined data is <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>, non-commercial.</p>
+      licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      Not independently verified.</p>
+    <p id="fra-credit" hidden>Includes the <a
+        href="https://www.kaggle.com/datasets/olgagmiufana1/fragrantica-com-fragrance-dataset">Fragrantica.com Fragrance
+        Dataset</a>
+      by olgagmiufana1 (cleaned, deduplicated and converted). The combined data is <a
+        href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>, non-commercial.</p>
   </footer>
   <aside id="tray" aria-label="Your comparison" hidden></aside>
   <div id="status" role="status"></div>
   <script src="engine.js"></script>
   <script src="app.js"></script>
+  <script src="chat-widget.js"></script>
 </body>
+
 </html>

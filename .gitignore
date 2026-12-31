@@ -1,1 +1,13 @@
 __pycache__/
+.dev.vars
+worker/.dev.vars
+
+# Node dependencies
+node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+.wrangler/
