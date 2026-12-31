@@ -204,7 +204,7 @@
     panel.hidden = !yes; launch.hidden = yes;
     (yes ? input : launch).focus();
   };
-  const grow = () => { input.style.height = "auto"; input.style.height = `${input.scrollHeight}px`; };
+  const grow = () => { input.style.height = "auto"; input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`; };
 
   function answer(text) {
     const marker = text.match(/^\s*SHOW:(.*)$/im);

@@ -25,6 +25,7 @@ Scope
 
 Style
 - Plain text only: no Markdown, asterisks or headings. Short sentences, at most 90 words, unless comparing.
+- For similar perfumes, start with the highest scores, keep that order, and give each score out of 100. Say which reference version you used.
 - Do not repeat every note: the site shows a card for each perfume. Say why each one fits.
 - When your answer mentions perfumes, end with one line exactly like: SHOW: id1, id2
   using the ids from tool results, in the order you mention them.`;
