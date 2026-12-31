@@ -193,15 +193,25 @@ async function api(path) {
   if (route === "filter") {
     const list = (key) => [...new Set((get(key) || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))];
     const brand = list("brand"), conc = list("concentration"), family = list("family"), notes = list("notes"),
-      genders = list("gender"), accords = list("accord");
+      genders = list("gender"), accords = list("accord"), perfumers = list("perfumer");
+    const from = Number(get("year_from")) || 0, to = Number(get("year_to")) || 0;
+    const allAccords = get("accord_match") === "all";
     const needed = get("match") === "any" ? 1 : notes.length;
     const found = data.perfumes.filter((p) =>
       (!brand.length || brand.includes(p.brand.toLowerCase())) &&
       (!conc.length || conc.includes(p.concentration)) &&
       (!family.length || family.includes((p.family || "").toLowerCase())) &&
       (!genders.length || genders.includes(p.gender)) &&
-      (!accords.length || accords.some((a) => p.accords.includes(a))) &&
+      (!accords.length || (allAccords ? accords.every((a) => p.accords.includes(a))
+        : accords.some((a) => p.accords.includes(a)))) &&
+      (!perfumers.length || p.perfumers.some((n) => perfumers.includes(n.toLowerCase()))) &&
+      (!from || p.release_year >= from) && (!to || (p.release_year && p.release_year <= to)) &&
       (!notes.length || [...allNotes(p)].filter((n) => notes.includes(n.toLowerCase())).length >= needed));
+    if (allAccords && accords.length) {   // lead with perfumes where these accords are strongest
+      const place = (p) => accords.reduce((sum, a) => sum + p.accords.indexOf(a), 0);
+      const known = (p) => (p.release_year ? 1 : 0) + (p.perfumers.length ? 1 : 0);
+      found.sort((a, b) => place(a) - place(b) || known(b) - known(a));
+    }
     const page = Number(get("page")) || 1, limit = Number(get("limit")) || 20;
     return { total: found.length, page, results: found.slice((page - 1) * limit, page * limit).map(summary) };
   }

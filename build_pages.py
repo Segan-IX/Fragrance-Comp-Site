@@ -48,7 +48,8 @@ def build():
 
     for name in ("style.css", "favicon.svg"):
         shutil.copy(HERE / "static" / name, DOCS / name)
-    shutil.copy(HERE / "pages" / "engine.js", DOCS / "engine.js")
+    for name in ("engine.js", "chat-widget.js"):
+        shutil.copy(HERE / "pages" / name, DOCS / name)
 
     # app.js without its server request; engine.js supplies api() instead
     app = (HERE / "static" / "app.js").read_text(encoding="utf-8")
@@ -58,7 +59,8 @@ def build():
 
     page = (HERE / "static" / "index.html").read_text(encoding="utf-8")
     page = page.replace('<script src="app.js"></script>',
-                        '<script src="engine.js"></script>\n  <script src="app.js"></script>')
+                        '<script src="engine.js"></script>\n  <script src="app.js"></script>\n'
+                        '  <script src="chat-widget.js"></script>')
     (DOCS / "index.html").write_text(page, encoding="utf-8")
     (DOCS / ".nojekyll").write_text("")   # serve the files as they are
     print(f"Built docs/ with {len(perfumes)} perfumes")

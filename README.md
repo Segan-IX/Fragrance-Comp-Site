@@ -27,6 +27,11 @@ python load_fragrantica.py --remove    # back to Scento only
 
 After either, run `python build_pages.py` and commit `docs/`.
 
+## Ask EDC assistant
+
+The hosted site has a chat assistant (Gemini through a Cloudflare Worker) that answers from the
+catalogue. See [`docs/documentation/`](docs/documentation/README.md).
+
 ## Licences
 
 - **Code** (Python, JavaScript, HTML, CSS, table definitions): MIT, see `LICENSE`.

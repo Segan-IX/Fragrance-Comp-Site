@@ -380,6 +380,7 @@ async function about() {
         <h2>What is missing</h2><p>Many perfumes have no perfumer, family or strength recorded. There are no bottle sizes or availability details.</p>
         <h2>Photographs</h2><p>There are none yet.</p>
         <h2>Privacy</h2><p>There are no accounts, ads or tracking by EDC. Your comparison list and theme are kept in your own browser. Fonts load from Google Fonts, and the company hosting the site keeps ordinary server logs.</p>
+        <p>If you use the Ask EDC assistant on the hosted site, your messages pass through Cloudflare to Google Gemini. On its free service Google may use them to improve its products, so leave out personal details.</p>
       </div>`;
   };
 }
