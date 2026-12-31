@@ -19,8 +19,13 @@ def fetch(ids):
     with connect() as conn:
         perfumes = conn.execute(
             """SELECT p.scento_id, b.name AS brand, p.name, p.concentration,
-                      p.family, p.release_year, p.label, p.source_url,
-                      p.attribution, f.id AS formulation_id
+                      p.family, p.label, p.source_url,
+                      p.attribution, f.id AS formulation_id,
+                      COALESCE(p.release_year, x.release_year) AS release_year,
+                      x.gender,
+                      CASE WHEN s.id <> p.source_id THEN s.attribution END AS extra_from,
+                      ARRAY(SELECT a.accord FROM perfume_accords a
+                            WHERE a.perfume_id = p.id ORDER BY a.rank) AS accords
                FROM public_perfumes p
                JOIN brands b ON b.id = p.brand_id
                JOIN LATERAL (
@@ -29,6 +34,8 @@ def fetch(ids):
                    ORDER BY effective_from DESC NULLS LAST, id DESC
                    LIMIT 1
                ) f ON TRUE
+               LEFT JOIN extra_details x ON x.perfume_id = p.id
+               LEFT JOIN sources s ON s.id = x.source_id
                WHERE %(ids)s::text[] IS NULL OR p.scento_id = ANY(%(ids)s)""",
             {"ids": ids},
         ).fetchall()
@@ -57,10 +64,13 @@ def fetch(ids):
                FROM perfume_perfumers pp
                JOIN perfumers m ON m.id = pp.perfumer_id
                JOIN public_perfumes p ON p.id = pp.perfume_id
-               ORDER BY m.name""").fetchall()
+               WHERE %(ids)s::text[] IS NULL OR p.scento_id = ANY(%(ids)s)
+               ORDER BY m.name""", {"ids": ids}).fetchall()
+    by_perfume = {}
+    for c in credits:
+        by_perfume.setdefault(c["scento_id"], []).append(c["name"])
     for p in perfumes:
-        p["perfumers"] = [c["name"] for c in credits
-                          if c["scento_id"] == p["scento_id"]]
+        p["perfumers"] = by_perfume.get(p["scento_id"], [])
 
     if ids is None:
         return perfumes
@@ -81,7 +91,13 @@ def fetch_note_parents():
 
 SEARCH_SQL = """
 WITH query AS (SELECT lower(unaccent(%(q)s)) AS q),
-catalogue AS (
+with_note AS MATERIALIZED (
+    SELECT f.perfume_id FROM notes nt
+    JOIN formulation_notes fn ON fn.note_id = nt.id
+    JOIN formulations f ON f.id = fn.formulation_id
+    WHERE lower(unaccent(nt.name)) = (SELECT q FROM query)
+),
+catalogue AS MATERIALIZED (
     SELECT p.id, p.scento_id, p.concentration, p.family, b.name AS brand, p.name,
            p.label, p.source_url, p.attribution,
            lower(unaccent(p.name)) AS n,
@@ -94,12 +110,7 @@ ranked AS (
         CASE
             WHEN c.n = q.q OR c.full_name = q.q THEN 1
             WHEN strpos(c.full_name, q.q) > 0 THEN 2
-            WHEN EXISTS (
-                SELECT 1 FROM formulations f
-                JOIN formulation_notes fn ON fn.formulation_id = f.id
-                JOIN notes nt ON nt.id = fn.note_id
-                WHERE f.perfume_id = c.id AND lower(unaccent(nt.name)) = q.q
-            ) THEN 3
+            WHEN c.id IN (SELECT perfume_id FROM with_note) THEN 3
             WHEN word_similarity(q.q, c.full_name) >= 0.5 THEN 4
         END AS tier,
         word_similarity(q.q, c.full_name) AS closeness
@@ -130,6 +141,12 @@ WITH matching AS (
             JOIN notes n ON n.id = fn.note_id
             WHERE f.perfume_id = p.id AND lower(n.name) = ANY(%(notes)s)
           ) >= %(needed)s)
+      AND (%(genders)s::text[] IS NULL OR EXISTS (
+            SELECT 1 FROM extra_details x
+            WHERE x.perfume_id = p.id AND x.gender = ANY(%(genders)s)))
+      AND (%(accords)s::text[] IS NULL OR EXISTS (
+            SELECT 1 FROM perfume_accords a
+            WHERE a.perfume_id = p.id AND a.accord = ANY(%(accords)s)))
 )
 SELECT *, count(*) OVER () AS total
 FROM matching
@@ -189,8 +206,15 @@ def fetch_facets():
                 """SELECT DISTINCT b.name AS value FROM public_perfumes p
                    JOIN brands b ON b.id = p.brand_id ORDER BY 1"""),
             "concentrations": column(
-                """SELECT DISTINCT concentration AS value
-                   FROM public_perfumes ORDER BY 1"""),
+                """SELECT DISTINCT concentration AS value FROM public_perfumes
+                   WHERE concentration IS NOT NULL ORDER BY 1"""),
+            "genders": column(
+                """SELECT DISTINCT x.gender AS value FROM extra_details x
+                   JOIN public_perfumes p ON p.id = x.perfume_id
+                   WHERE x.gender IS NOT NULL ORDER BY 1"""),
+            "accords": column(
+                """SELECT DISTINCT a.accord AS value FROM perfume_accords a
+                   JOIN public_perfumes p ON p.id = a.perfume_id ORDER BY 1"""),
             "families": column(
                 """SELECT DISTINCT family AS value FROM public_perfumes
                    WHERE family IS NOT NULL ORDER BY 1"""),

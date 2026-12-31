@@ -1,4 +1,5 @@
 """The web addresses. Run with: python -m uvicorn main:app --reload"""
+import time
 from itertools import combinations
 from typing import Literal
 
@@ -16,6 +17,17 @@ from similarity import similarity
 app = FastAPI(title="Perfume database")
 
 
+_everything = (0, None, None)
+
+
+def everything():
+    """All perfumes and note parents, re-read at most once a minute."""
+    global _everything
+    if _everything[0] < time.time():
+        _everything = (time.time() + 60, fetch(None), fetch_note_parents())
+    return _everything[1], _everything[2]
+
+
 @app.get("/compare")
 def compare(perfumes: str = Query(examples=["creed-aventus,ysl-libre"])):
     ids = [i.strip() for i in perfumes.split(",") if i.strip()]
@@ -31,7 +43,8 @@ def compare(perfumes: str = Query(examples=["creed-aventus,ysl-libre"])):
     return {
         "perfumes": found,
         "differences": {f: differs(found, f)
-                        for f in ("brand", "concentration", "family", "release_year")},
+                        for f in ("brand", "concentration", "family",
+                                  "release_year", "gender")},
         "notes": compare_notes(found),
         "related_notes": related_notes(found, parents),
         "similarity": [similarity(a, b, parents)
@@ -41,12 +54,11 @@ def compare(perfumes: str = Query(examples=["creed-aventus,ysl-libre"])):
 
 @app.get("/similar/{perfume_id}")
 def similar(perfume_id: str, limit: int = Query(10, ge=1, le=50)):
-    perfumes = fetch(None)
+    perfumes, parents = everything()
     target = next((p for p in perfumes if p["scento_id"] == perfume_id), None)
     if target is None:
         raise HTTPException(404, f"Not found: {perfume_id}")
 
-    parents = fetch_note_parents()
     matches = []
     for other in perfumes:
         if other is target:
@@ -63,7 +75,8 @@ def similar(perfume_id: str, limit: int = Query(10, ge=1, le=50)):
                             "score": result["score"],
                             "weight_used": result["weight_used"],
                             "parts": result["parts"]})
-    matches.sort(key=lambda m: (-m["score"], -m["parts"]["notes"], m["scento_id"]))
+    matches.sort(key=lambda m: (-m["score"], -m["parts"]["notes"],
+                                -m["weight_used"], m["scento_id"]))
     return {"perfume": {key: target[key] for key in
                         ("brand", "name", "label", "source_url", "attribution")},
             "note": "Algorithmic estimate, not a measure of how they smell",
@@ -99,6 +112,8 @@ def filter_perfumes(
     concentration: str | None = None,
     family: str | None = None,
     notes: str | None = None,
+    gender: str | None = None,
+    accord: str | None = None,
     match: Literal["all", "any"] = "all",
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=50),
@@ -109,6 +124,8 @@ def filter_perfumes(
         "concentrations": as_list(concentration),
         "families": as_list(family),
         "notes": wanted,
+        "genders": as_list(gender),
+        "accords": as_list(accord),
         "needed": len(wanted) if wanted and match == "all" else 1,
         "limit": limit,
         "offset": (page - 1) * limit,
@@ -135,6 +152,8 @@ def live(perfume_id: str):
     found = fetch([perfume_id])   # only perfumes we publish can be looked up
     if not found:
         raise HTTPException(404, f"Not found: {perfume_id}")
+    if perfume_id.startswith("fra-"):   # not a Scento record
+        return {"live": None}
     return {"live": lookup(found[0])}
 
 

@@ -178,6 +178,7 @@ main > .photo { max-width: 24rem; aspect-ratio: 3 / 2; }
 .letters button { background: none; border: 0; border-radius: .4rem; cursor: pointer; font: 500 1.1rem var(--display); padding: .2rem .5rem; }
 .letters button:hover { background: var(--raised); }
 .strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.accords a { text-decoration: none; }
 .cloud { display: flex; flex-wrap: wrap; gap: .5rem; }
 .cloud a { display: block; background: var(--card); border: 1px solid var(--border); border-radius: 3rem; padding: .3rem 1rem; text-decoration: none; }
 .count { margin-top: 1rem; }

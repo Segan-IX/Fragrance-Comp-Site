@@ -15,13 +15,32 @@ HERE = Path(__file__).parent
 DOCS = HERE / "docs"
 
 
+def compact(perfumes, notes):
+    """Say each repeated thing once, to keep the download small."""
+    note_at = {n["name"]: i for i, n in enumerate(notes)}
+    repeated, seen, rows = [], {}, []
+    for p in perfumes:
+        common = (p["label"], p["attribution"], p["extra_from"])
+        if common not in seen:
+            seen[common] = len(repeated)
+            repeated.append(common)
+        row = {k: v for k, v in p.items()
+               if v not in (None, []) and k not in ("label", "attribution", "extra_from")}
+        row["notes"] = [[note_at[n] for n in p["notes"][level]]
+                        for level in ("top", "middle", "base")]
+        row["from"] = seen[common]
+        rows.append(row)
+    return {"perfumes": rows, "sources": repeated}
+
+
 def build():
     DOCS.mkdir(exist_ok=True)
     perfumes = sorted(fetch(None), key=lambda p: (
-        p["brand"].lower(), p["name"].lower(), p["concentration"]))
-    data = {"perfumes": perfumes, "facets": fetch_facets(),
-            "brands": fetch_brands(), "notes": fetch_notes(),
-            "perfumers": fetch_perfumers(), "parents": fetch_note_parents()}
+        p["brand"].lower(), p["name"].lower(), p["concentration"] or ""))
+    notes = fetch_notes()
+    data = {**compact(perfumes, notes), "facets": fetch_facets(),
+            "brands": fetch_brands(), "notes": notes,
+            "parents": fetch_note_parents()}
     (DOCS / "data.json").write_text(
         json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 

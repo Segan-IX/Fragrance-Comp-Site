@@ -20,6 +20,14 @@ def note_similarity(a, b, parents):
     return (exact + RELATED_CREDIT * related) / total
 
 
+def accord_similarity(a, b):
+    """Share of the main accords the two have in common."""
+    first, second = set(a.get("accords") or []), set(b.get("accords") or [])
+    if not first or not second:
+        return None
+    return len(first & second) / len(first | second)
+
+
 def same(a, b, field):
     if a[field] is None or b[field] is None:
         return None
@@ -36,7 +44,7 @@ def release_similarity(a, b):
 def similarity(a, b, parents):
     scores = {
         "notes": note_similarity(a, b, parents),
-        "accords": None,  # no accord data yet
+        "accords": accord_similarity(a, b),
         "family": same(a, b, "family"),
         "concentration": same(a, b, "concentration"),
         "release": release_similarity(a, b),

@@ -1,6 +1,6 @@
 # EDC (Eau de Contraste)
 
-A perfume comparison site: browse, search and compare 1,142 perfumes side by side.
+A perfume comparison site: browse, search and compare over 24,000 perfumes side by side.
 
 ## Data and credit
 
@@ -8,6 +8,24 @@ Scento Perfume Database, https://www.scento.com/perfume-database, licensed CC BY
 (https://creativecommons.org/licenses/by/4.0/). This project uses a filtered subset:
 only perfumes with a concentration and top, middle and base notes. Records are not
 independently verified.
+
+The Fragrantica.com Fragrance Dataset by olgagmiufana1 on Kaggle
+(https://www.kaggle.com/datasets/olgagmiufana1/fragrantica-com-fragrance-dataset), licensed
+CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). Adapted: names
+reformatted, duplicates merged, ratings and review text left out. **The combined data,
+including `docs/data.json`, is shared under CC BY-NC-SA 4.0 for non-commercial use.**
+EDC is not affiliated with Fragrantica.
+
+### Adding or removing the Fragrantica data
+
+Keep the download outside this folder.
+
+```powershell
+python load_fragrantica.py "$HOME\Downloads\Kaggle_Fragrantica.zip"
+python load_fragrantica.py --remove    # back to Scento only
+```
+
+After either, run `python build_pages.py` and commit `docs/`.
 
 ## Requirements
 
@@ -30,6 +48,7 @@ $env:PGPASSWORD = "your-password"   # never save the real one in a file
 & $psql -U postgres -d perfume -f add_search.sql
 & $psql -U postgres -d perfume -f add_publication.sql
 & $psql -U postgres -d perfume -f add_audit.sql
+& $psql -U postgres -d perfume -f add_fragrantica.sql
 
 python load.py          # asks for the password
 & $psql -U postgres -d perfume -f add_details.sql   # brand and note descriptions
@@ -113,6 +132,7 @@ checking every field.
 | `similarity.py` | Scoring and weights |
 | `admin.py` | Status changes |
 | `load.py`, `launch_set.csv` | Data import |
+| `load_fragrantica.py`, `add_fragrantica.sql` | Second data source, removable |
 | `test_logic.py` | Tests |
 | `static/` | Public pages |
 
@@ -124,8 +144,9 @@ checking every field.
 
 ## Known limits
 
-- No accords, gender, bottle sizes or availability data yet.
-- Few release years and perfumers.
+- No bottle sizes or availability data.
+- Many perfumes lack a perfumer, family or concentration.
+- The two sources name some notes differently, which lowers a few similarity scores.
 - Only one pair of related notes (Jasmine, Jasmine Sambac).
 - Source is recorded per record, not per field.
 - Similarity weights are untested against expert judgement.
