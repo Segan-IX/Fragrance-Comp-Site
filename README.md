@@ -27,6 +27,11 @@ python load_fragrantica.py --remove    # back to Scento only
 
 After either, run `python build_pages.py` and commit `docs/`.
 
+## Licences
+
+- **Code** (Python, JavaScript, HTML, CSS, table definitions): MIT, see `LICENSE`.
+- **Data** (`docs/data.json`, the data in `.csv` and `.sql` files): see `DATA-LICENSE.md`.
+
 ## Requirements
 
 - Python 3

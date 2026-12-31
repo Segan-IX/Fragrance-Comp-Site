@@ -38,7 +38,9 @@ def build():
     perfumes = sorted(fetch(None), key=lambda p: (
         p["brand"].lower(), p["name"].lower(), p["concentration"] or ""))
     notes = fetch_notes()
-    data = {**compact(perfumes, notes), "facets": fetch_facets(),
+    data = {"licence": "See DATA-LICENSE.md in the repository: "
+                       "https://github.com/Segan-IX/Fragrance-Comp-Site",
+            **compact(perfumes, notes), "facets": fetch_facets(),
             "brands": fetch_brands(), "notes": notes,
             "parents": fetch_note_parents()}
     (DOCS / "data.json").write_text(

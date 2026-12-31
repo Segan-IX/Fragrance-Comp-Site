@@ -4,11 +4,31 @@ let store;
 const loadStore = () => (store ||= fetch("data.json").then((r) => {
   if (!r.ok) throw new Error(r.status);
   return r.json();
-}).then((d) => { d.byId = new Map(d.perfumes.map((p) => [p.scento_id, p])); return d; })
+}).then(unpack).then((d) => { d.byId = new Map(d.perfumes.map((p) => [p.scento_id, p])); return d; })
   .catch((e) => { store = null; throw e; }));
 
+// undo build_pages.compact() and list the perfumers
+function unpack(d) {
+  const names = d.notes.map((n) => n.name);
+  const people = new Map();
+  d.perfumes = d.perfumes.map(({ from, notes: [top, middle, base], ...rest }) => {
+    const [label, attribution, extra_from] = d.sources[from];
+    const p = { concentration: null, family: null, release_year: null, gender: null, source_url: null,
+      perfumers: [], accords: [], ...rest, label, attribution, extra_from,
+      notes: { top: top.map((i) => names[i]), middle: middle.map((i) => names[i]), base: base.map((i) => names[i]) } };
+    p.all = new Set([...p.notes.top, ...p.notes.middle, ...p.notes.base]);
+    p.plainName = plain(p.name);
+    p.plainFull = plain(`${p.brand} ${p.name}`);
+    p.perfumers.forEach((n) => (people.get(n) || people.set(n, []).get(n)).push(
+      { scento_id: p.scento_id, name: p.name, brand: p.brand, concentration: p.concentration, family: p.family }));
+    return p;
+  });
+  d.perfumers = [...people].sort((a, b) => a[0].localeCompare(b[0])).map(([name, perfumes]) => ({ name, perfumes }));
+  return d;
+}
+
 const fail = (code) => { throw new Error(String(code)); };
-const allNotes = (p) => new Set([...p.notes.top, ...p.notes.middle, ...p.notes.base]);
+const allNotes = (p) => p.all;
 const summary = ({ scento_id, brand, name, concentration, family, label, source_url, attribution }) =>
   ({ scento_id, brand, name, concentration, family, label, source_url, attribution });
 const WEIGHTS = { notes: 0.35, accords: 0.30, family: 0.20, concentration: 0.10, release: 0.05 };
@@ -29,7 +49,12 @@ function similarity(a, b, parents) {
   }
   const release = a.release_year == null || b.release_year == null ? null
     : Math.max(0, 1 - Math.abs(a.release_year - b.release_year) / 20);
-  const scores = { notes, accords: null, family: same("family"), concentration: same("concentration"), release };
+  let accords = null;
+  if (a.accords.length && b.accords.length) {
+    const both = a.accords.filter((x) => b.accords.includes(x)).length;
+    accords = both / (a.accords.length + b.accords.length - both);
+  }
+  const scores = { notes, accords, family: same("family"), concentration: same("concentration"), release };
   const result = { perfumes: [a.scento_id, b.scento_id], score: null, weight_used: 0, parts: {} };
   if (notes == null) return result;
   let weight = 0, score = 0;
@@ -64,7 +89,7 @@ function compareData(found, parents) {
   const pairs = found.flatMap((a, i) => found.slice(i + 1).map((b) => similarity(a, b, parents)));
   return {
     perfumes: found,
-    differences: Object.fromEntries(["brand", "concentration", "family", "release_year"].map((f) => [f, differs(f)])),
+    differences: Object.fromEntries(["brand", "concentration", "family", "release_year", "gender"].map((f) => [f, differs(f)])),
     notes: {
       shared_by_all: union.filter((n) => held(n) === found.length),
       shared_by_some: union.filter((n) => held(n) > 1 && held(n) < found.length),
@@ -102,8 +127,10 @@ function closeness(wanted, text) {
 function search(data, text, limit) {
   const q = plain(text), wanted = trigrams(q), ranked = [];
   for (const p of data.perfumes) {
-    const n = plain(p.name), full = plain(`${p.brand} ${p.name}`);
-    const near = closeness(wanted, full);
+    const n = p.plainName, full = p.plainFull;
+    // spelling closeness is the slow part, so only try it where letters overlap
+    const near = [...wanted].filter((t) => ` ${full} `.includes(t.trim())).length * 2 >= wanted.size
+      ? closeness(wanted, full) : 0;
     const tier = n === q || full === q ? 1 : full.includes(q) ? 2
       : [...allNotes(p)].some((x) => plain(x) === q) ? 3 : near >= 0.5 ? 4 : 0;
     if (tier) ranked.push({ p, tier, near });
@@ -117,6 +144,7 @@ const loose = (s) => plain(String(s || "")).replace(/[^a-z0-9]/g, "");
 const overlaps = (a, b) => Boolean(loose(a) && loose(b)) && (loose(a).includes(loose(b)) || loose(b).includes(loose(a)));
 const answers = new Map();
 async function scento(p) {
+  if (p.scento_id.startsWith("fra-")) return null;
   if (answers.has(p.scento_id)) return answers.get(p.scento_id);
   const response = await fetch(`https://www.scento.com/api/perfume/v1/perfumes/${encodeURIComponent(p.scento_id)}`,
     { signal: AbortSignal.timeout(8000) });
@@ -159,17 +187,20 @@ async function api(path) {
       const r = similarity(target, other, data.parents);
       if (r.score != null) matches.push({ ...summary(other), score: r.score, weight_used: r.weight_used, parts: r.parts });
     }
-    matches.sort((a, b) => b.score - a.score || b.parts.notes - a.parts.notes || (a.scento_id < b.scento_id ? -1 : 1));
+    matches.sort((a, b) => b.score - a.score || b.parts.notes - a.parts.notes || b.weight_used - a.weight_used || (a.scento_id < b.scento_id ? -1 : 1));
     return { similar: matches.slice(0, Number(get("limit")) || 10) };
   }
   if (route === "filter") {
     const list = (key) => [...new Set((get(key) || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))];
-    const brand = list("brand"), conc = list("concentration"), family = list("family"), notes = list("notes");
+    const brand = list("brand"), conc = list("concentration"), family = list("family"), notes = list("notes"),
+      genders = list("gender"), accords = list("accord");
     const needed = get("match") === "any" ? 1 : notes.length;
     const found = data.perfumes.filter((p) =>
       (!brand.length || brand.includes(p.brand.toLowerCase())) &&
       (!conc.length || conc.includes(p.concentration)) &&
       (!family.length || family.includes((p.family || "").toLowerCase())) &&
+      (!genders.length || genders.includes(p.gender)) &&
+      (!accords.length || accords.some((a) => p.accords.includes(a))) &&
       (!notes.length || [...allNotes(p)].filter((n) => notes.includes(n.toLowerCase())).length >= needed));
     const page = Number(get("page")) || 1, limit = Number(get("limit")) || 20;
     return { total: found.length, page, results: found.slice((page - 1) * limit, page * limit).map(summary) };

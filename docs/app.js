@@ -11,7 +11,12 @@ const CONCENTRATIONS = {
   "eau-de-parfum": "Eau de Parfum", "eau-de-toilette": "Eau de Toilette",
   "eau-de-cologne": "Eau de Cologne", parfum: "Parfum", extrait: "Extrait", elixir: "Elixir",
 };
-const conc = (c) => CONCENTRATIONS[c] || c;
+const conc = (c) => CONCENTRATIONS[c] || c || "Strength not recorded";
+const GENDERS = { women: "Women", men: "Men", unisex: "Unisex" };
+const gender = (g) => GENDERS[g] || "Unknown";
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const accordList = (accords) => `<ul class="chiplist accords">${accords.map((a) =>
+  `<li><a href="#/browse?accord=${enc(a)}">${esc(capital(a))}</a></li>`).join("")}</ul>`;
 const link = (p) => `#/perfume/${enc(p.scento_id)}`;
 const noteLink = (n) => `<a href="#/note/${enc(n)}">${esc(n)}</a>`;
 
@@ -75,7 +80,7 @@ document.addEventListener("click", (event) => {
 
 const cardText = (p) => `<a href="${link(p)}"><small>${esc(p.brand)}</small>
   <span class="name">${esc(p.name)}</span>
-  <small>${esc(conc(p.concentration))}</small>${p.family ? `<small>${esc(p.family)}</small>` : ""}</a>`;
+  ${p.concentration ? `<small>${esc(conc(p.concentration))}</small>` : ""}${p.family ? `<small>${esc(p.family)}</small>` : ""}</a>`;
 const grid = (perfumes, extra = () => "") => `<ul class="grid">${perfumes.map((p) => `<li class="card">
   ${photo(p)}${cardText(p)}${extra(p)}${compareButton(p.scento_id)}</li>`).join("")}</ul>`;
 
@@ -96,7 +101,7 @@ function finder(box, { label, onPick }) {
         const data = await api(`/search?q=${enc(q)}&limit=8`);
         if (mine !== latest) return; // a newer search has started
         list.innerHTML = data.results.map((p) => {
-          const inner = `${esc(p.name)}<small>${esc(p.brand)}, ${esc(conc(p.concentration))}</small>`;
+          const inner = `${esc(p.name)}<small>${esc([p.brand, p.concentration && conc(p.concentration)].filter(Boolean).join(", "))}</small>`;
           return onPick
             ? `<li><button type="button" data-id="${esc(p.scento_id)}">${inner}</button></li>`
             : `<li><a href="${link(p)}">${inner}</a></li>`;
@@ -197,7 +202,7 @@ async function home() {
           ${photo(lead)}
           <p class="eyebrow">Editor’s pick</p>
           <h2>${esc(lead.brand)} ${esc(lead.name)}</h2>
-          <p>A ${esc(lead.family)} composition.</p>
+          ${lead.family ? `<p>A ${esc(lead.family)} composition.</p>` : ""}
           ${pyramid(lead.notes)}
           <a class="btn solid" href="${link(lead)}">View details ${icon("arrow")}</a>
         </section>` : ""}
@@ -363,13 +368,16 @@ async function searchPage(params) {
 }
 
 async function about() {
+  facets = facets || (await api("/facets"));
+  const mixed = facets.accords.length > 0;   // the Fragrantica data is loaded
   return () => {
     main.innerHTML = `${pageHead("About EDC", "Eau de Contraste is a site for comparing perfumes side by side. It sells nothing.")}
       <div class="prose">
         <h2>How to compare</h2><p>Add two to four perfumes from any page, then open the comparison. Its address can be copied and shared.</p>
-        <h2>How closeness is scored</h2><p>From shared notes, fragrance family and concentration, plus release year when both are known. Related notes count for half. It is an estimate, not a measure of smell.</p>
-        <h2>Where the data comes from</h2><p>The <a href="https://www.scento.com/perfume-database">Scento Perfume Database</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Only perfumes with a concentration and all three note levels are shown. Entries have not been independently verified, and each one says so.</p>
-        <h2>What is missing</h2><p>Most release years and perfumers are unknown. There are no accords, bottle sizes, gender labels or availability details yet.</p>
+        <h2>How closeness is scored</h2><p>From shared notes, main accords, fragrance family, concentration and release year. Anything unknown for either perfume is left out and the rest is rescaled. Related notes count for half. It is an estimate, not a measure of smell.</p>
+        <h2>Where the data comes from</h2><p>The <a href="https://www.scento.com/perfume-database">Scento Perfume Database</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Entries have not been independently verified, and each one says so.</p>
+        ${mixed ? `<p>Further perfumes, and accords and audience for many others, come from the <a href="https://www.kaggle.com/datasets/olgagmiufana1/fragrantica-com-fragrance-dataset">Fragrantica.com Fragrance Dataset</a> by olgagmiufana1 on Kaggle, licensed <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. EDC has changed it: names are reformatted, duplicates merged, and ratings left out. The combined data is shared under the same licence, for non-commercial use only. EDC is not affiliated with Fragrantica.</p>` : ""}
+        <h2>What is missing</h2><p>Many perfumes have no perfumer, family or strength recorded. There are no bottle sizes or availability details.</p>
         <h2>Photographs</h2><p>There are none yet.</p>
         <h2>Privacy</h2><p>There are no accounts, ads or tracking by EDC. Your comparison list and theme are kept in your own browser. Fonts load from Google Fonts, and the company hosting the site keeps ordinary server logs.</p>
       </div>`;
@@ -392,15 +400,18 @@ async function profile(id) {
           ${compareButton(p.scento_id)}
           <table class="card facts">
             <tr><th scope="row">Concentration</th><td>${esc(conc(p.concentration))}</td></tr>
-            <tr><th scope="row">Family</th><td><a href="#/browse?family=${enc(p.family)}">${esc(p.family)}</a></td></tr>
+            <tr><th scope="row">Family</th><td>${p.family ? `<a href="#/browse?family=${enc(p.family)}">${esc(p.family)}</a>` : "Unknown"}</td></tr>
+            <tr><th scope="row">Marketed to</th><td>${gender(p.gender)}</td></tr>
             <tr><th scope="row">Release year</th><td>${p.release_year || "Unknown"}</td></tr>
             <tr><th scope="row">Perfumer</th><td>${p.perfumers.map((n) => `<a href="#/perfumer/${enc(n)}">${esc(n)}</a>`).join(", ") || "Unknown"}</td></tr>
           </table>
           <p class="provenance">${esc(p.label)}.
-            ${/^https:\/\//.test(p.source_url) ? `<a href="${esc(p.source_url)}">See the source</a>` : ""}</p>
+            ${/^https:\/\//.test(p.source_url) ? `<a href="${esc(p.source_url)}">See the source</a>` : ""}
+            ${p.extra_from ? `<br>Accords, audience and some other details come from the Fragrantica dataset on Kaggle, CC BY-NC-SA 4.0.` : ""}</p>
         </div>
       </div>
       <div class="live"></div>
+      ${p.accords.length ? `<section class="section"><h2>Main accords</h2>${accordList(p.accords)}</section>` : ""}
       <section class="section"><h2>Composition</h2>${pyramid(p.notes)}</section>
       <section class="band"><h2>Close to it</h2>
         <p class="caption">An estimate, not a measure of how they smell.</p>
@@ -430,6 +441,7 @@ async function browse(params) {
   const state = {
     brand: params.get("brand") || "", concentration: params.get("concentration") || "",
     family: params.get("family") || "", notes: params.get("notes") || "",
+    gender: params.get("gender") || "", accord: params.get("accord") || "",
     match: params.get("match") || "all", page: Number(params.get("page")) || 1,
   };
   const query = new URLSearchParams(Object.entries(state).filter(([, v]) => v));
@@ -447,13 +459,15 @@ async function browse(params) {
 
   return () => {
     main.innerHTML = `
-      ${pageHead("Perfumes", "Filter by brand, family, concentration or notes.")}
+      ${pageHead("Perfumes", "Filter by brand, accord, family, strength, audience or notes.")}
       <button type="button" class="btn filter-toggle" aria-expanded="false">Filters</button>
       <div class="browse">
         <form class="filters">
           ${select("brand", "Brand", facets.brands)}
           ${select("concentration", "Concentration", facets.concentrations, conc)}
           ${select("family", "Family", facets.families)}
+          ${facets.accords.length ? select("accord", "Main accord", facets.accords, capital) : ""}
+          ${facets.genders.length ? select("gender", "Marketed to", facets.genders, gender) : ""}
           <label for="note">Notes</label>
           <input id="note" type="text" list="note-list" placeholder="Type a note, then press Enter">
           <datalist id="note-list">${facets.notes.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
@@ -544,6 +558,8 @@ async function compare(params) {
             ${fact("Concentration", "concentration", (p) => esc(conc(p.concentration)))}
             ${fact("Family", "family", (p) => esc(p.family || "Unknown"))}
             ${fact("Release year", "release_year", (p) => p.release_year || "Unknown")}
+            ${fact("Marketed to", "gender", (p) => gender(p.gender))}
+            ${line("Main accords", (p) => esc((p.accords || []).map(capital).join(", ") || "Unknown"))}
             ${line("Perfumer", (p) => esc((p.perfumers || []).join(", ") || "Unknown"))}
             ${["top", "middle", "base"].map((level) => line(`${level[0].toUpperCase() + level.slice(1)} notes`,
               (p) => `<ul>${p.notes[level].map((n) => `<li><span class="${mark(n)}">${esc(n)}</span></li>`).join("")}</ul>`)).join("")}
@@ -718,3 +734,6 @@ function markTheme() {
 document.getElementById("theme-toggle").addEventListener("click", () => setTheme(lightNow() ? "dark" : "light"));
 document.querySelectorAll("[data-set-mode]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.setMode)));
 markTheme();
+once("/facets").then((data) => {
+  document.getElementById("fra-credit").hidden = !data.accords.length;
+}).catch(() => {});
