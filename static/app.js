@@ -47,10 +47,17 @@ async function showTray() {
   const found = await Promise.all(ids.map((id) => once(`/perfume/${enc(id)}`).catch(() => null)));
   tray.hidden = !ids.length || onCompare;
   document.body.classList.toggle("has-tray", !tray.hidden);
-  tray.innerHTML = `<ul>${found.filter(Boolean).map((p) => `<li>${photo(p)}<span>${esc(p.name)}</span>
-      <button class="link" data-drop="${esc(p.scento_id)}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`).join("")}</ul>
-    ${ids.length > 1 ? `<a class="btn solid" href="#/compare">Compare ${ids.length} perfumes</a>`
-      : `<span>Pick one more to compare</span>`}`;
+  const shown = found.filter(Boolean);
+  tray.dataset.n = shown.length;
+  tray.style.setProperty("--n", shown.length || 1);
+  tray.innerHTML = `<ul>${shown.map((p) => `<li>${photo(p)}<span><strong title="${esc(p.name)}">${esc(p.name)}</strong><small>${esc(p.brand)}</small></span>
+      <button type="button" data-drop="${esc(p.scento_id)}" aria-label="Remove ${esc(p.name)}" title="Remove">×</button></li>`).join("")}</ul>
+    <a class="btn solid" href="#/compare">${ids.length > 1 ? `Compare ${ids.length} perfumes` : "See details"}</a>`;
+  // the page and the Ask EDC button keep clear of the tray, however tall it gets
+  if (!tray.dataset.watched && window.ResizeObserver) {
+    tray.dataset.watched = "1";
+    new ResizeObserver(() => document.body.style.setProperty("--tray-h", `${tray.offsetHeight}px`)).observe(tray);
+  }
 }
 // ---------- the comparison list (kept in this browser) ----------
 function picks() {
@@ -140,102 +147,261 @@ const pageHead = (title, intro = "", crumbs = []) => `<div class="page-head">
   <p class="crumbs">${[["#/", "Home"], ...crumbs].map(([href, text]) => `<a href="${href}">${esc(text)}</a>`).join("<span>/</span>")}</p>
   <h1>${esc(title)}</h1>${intro ? `<p class="lede">${intro}</p>` : ""}</div>`;
 const filterBox = (text) => `<input class="quick" type="search" aria-label="${text}" placeholder="${text}">`;
-// hides items (and then empty groups) that don't contain what was typed
+const initial = (name) => (/[a-z]/i.test(name[0]) ? name[0].toUpperCase() : "#");
+const letterBar = (names) => `<div class="letters" role="group" aria-label="Show one letter">${["", ...[...new Set(names.map(initial))].sort()].map((l) =>
+  `<button type="button" data-letter="${l}" aria-pressed="${!l}">${l || "All"}</button>`).join("")}</div>`;
+// hides items (and then empty groups) that don't match the chosen letter and what was typed
 function quickFilter() {
   const box = main.querySelector(".quick");
   if (!box) return;
-  box.addEventListener("input", () => {
+  const letters = [...main.querySelectorAll("[data-letter]")];
+  let letter = "";
+  const apply = () => {
     const text = box.value.trim().toLowerCase();
-    main.querySelectorAll("[data-name]").forEach((el) => (el.hidden = !el.dataset.name.includes(text)));
+    main.querySelectorAll("[data-name]").forEach((el) => (el.hidden =
+      !el.dataset.name.includes(text) || (!!letter && initial(el.dataset.name) !== letter)));
     main.querySelectorAll("[data-group]").forEach((g) => (g.hidden = !g.querySelector("[data-name]:not([hidden])")));
     const none = main.querySelector(".none");
     if (none) none.hidden = !!main.querySelector("[data-name]:not([hidden])");
-  });
+  };
+  box.addEventListener("input", apply);
+  // filtering happens where you are: nothing scrolls
+  letters.forEach((b) => b.addEventListener("click", () => {
+    letter = b.dataset.letter === letter ? "" : b.dataset.letter;
+    letters.forEach((x) => x.setAttribute("aria-pressed", x.dataset.letter === letter));
+    apply();
+  }));
 }
 
 // ---------- pages ----------
-const PICK = "dior-sauvage-eau-de-parfum";
-const EXAMPLE = ["creed-aventus", "armaf-club-de-nuit-intense-man"];
-const BESIDE = ["armani-acqua-di-gio-eau-de-toilette", "hermes-terre-dhermes-eau-intense-vetiver", "creed-aventus"];
-const FEATURED_NOTES = ["Bergamot", "Vetiver", "Vanilla"];
+const PAIR = ["creed-aventus", "armaf-club-de-nuit-intense-man"];
+// more pairs the opening panel turns through
+const MORE_PAIRS = [
+  ["fra-51411", "fra-85193"],
+  ["lancome-la-vie-est-belle-parfum", "ysl-mon-paris"],
+  ["tom-ford-neroli-portofino", "fra-82830"],
+  ["fra-1825", "fra-85199"],
+  ["fra-77132", "fra-75805"],
+];
+const FEATURED_NOTES = ["Bergamot", "Vetiver", "Vanilla", "Oud", "Rose"];
 const ICONS = {
   search: '<circle cx="20" cy="20" r="13"/><path d="M30 30l12 12"/>',
   compare: '<rect x="8" y="16" width="26" height="26" rx="5"/><path d="M16 16v-4a5 5 0 015-5h16a5 5 0 015 5v16a5 5 0 01-5 5h-3"/>',
   leaf: '<path d="M10 40C8 18 22 8 42 8c0 22-12 34-30 30M10 42c6-12 14-19 22-24"/>',
+  plus: '<path d="M24 10v28M10 24h28"/>',
+  check: '<path d="M11 25l9 9 17-19"/>',
   arrow: '<path d="M8 24h30M27 12l12 12-12 12"/>',
 };
 const icon = (name) => `<svg class="icon" viewBox="0 0 48 48" aria-hidden="true">${ICONS[name]}</svg>`;
+const lines = (a, b) => `<span class="line"><b>${a}</b></span> <span class="line soft"><b>${b}</b></span>`;
+const action = (href, text, kind = "solid") => `<a class="btn ${kind}" href="${href}">${text} ${icon("arrow")}</a>`;
+const noteList = (p) => [...new Set([...p.notes.top, ...p.notes.middle, ...p.notes.base])];
 
-// a small real comparison, so the first screen shows what the site does
-function specimen(data) {
+// one row of a list that ticks in
+const row = (i, mark, title, small, pill, tone = "") => `<li class="seq" style="--i:${i}"><i class="dot">${icon(mark)}</i>
+  <span><strong>${esc(title)}</strong><small>${esc(small)}</small></span><em class="tag ${tone}">${esc(pill)}</em></li>`;
+
+// the two perfumes as circles that close in on each other
+function overlap(data) {
   const [a, b] = data.perfumes;
-  const chips = (notes) => `<ul class="chiplist">${notes.slice(0, 6).map((n) => `<li>${esc(n)}</li>`).join("")}${notes.length > 6 ? `<li>${notes.length - 6} more</li>` : ""}</ul>`;
-  return `<aside class="card specimen" aria-label="Example comparison">
-    <div class="pair">${[a, b].map((p) => `<a href="${link(p)}">${photo(p)}<small>${esc(p.brand)}</small><span>${esc(p.name)}</span></a>`).join("")}</div>
-    <p class="score">${data.similarity[0].score}<small> of 100 close</small></p>
-    <h3>Notes in both</h3>${chips(data.notes.shared_by_all)}
-    <a class="more" href="#/compare?p=${[a, b].map((p) => enc(p.scento_id)).join(",")}">Open this comparison ${icon("arrow")}</a>
-  </aside>`;
+  const compareAt = `#/compare?p=${[a, b].map((p) => enc(p.scento_id)).join(",")}`;
+  return `<a class="cell art" data-in="up" href="${compareAt}">
+    <span class="orb left"></span><span class="orb right"></span>
+    <span class="who top"><small>${esc(a.brand)}</small>${esc(a.name)}</span>
+    <span class="meet">${data.notes.shared_by_all.length}<small>shared notes</small></span>
+    <span class="who bottom"><small>${esc(b.brand)}</small>${esc(b.name)}</span></a>`;
+}
+
+function hero(data, example) {
+  const [a, b] = example.perfumes, shared = example.notes.shared_by_all, score = example.similarity[0].score;
+  return `<div class="bento">
+    <section class="cell soft-card intro" data-in="left">
+      <div class="squares">${["search", "compare", "leaf"].map((n, i) => `<i class="seq" style="--i:${i}">${icon(n)}</i>`).join("")}</div>
+      <h3>Side by side</h3><p>Compare up to four perfumes, note by note.</p></section>
+    <section class="cell soft-card weight" data-in="left"><strong data-count="35" data-suffix="%">35%</strong><p>of every closeness score comes from shared notes.</p></section>
+    ${overlap(example)}
+    <section class="cell white-card feed" data-in="up"><ul class="rows">
+      ${shared.slice(0, 4).map((n, i) => row(i, "check", n, "In both perfumes", "Shared", i === 1 ? "dark" : i === 2 ? "good" : "")).join("")}</ul></section>
+    <section class="cell green-card" data-in="right"><strong data-count="${score}">${score}</strong><p>out of 100: how close ${esc(a.name)} and ${esc(b.name)} are.</p></section>
+    <section class="cell orbit" data-in="up">
+      <h3><b>Start from</b><br><b>a note</b> <span>you love</span></h3>
+      <span class="arc one"></span><span class="arc two"></span>
+      ${FEATURED_NOTES.map((n, i) => `<a class="bead seq b${i}" style="--i:${i + 2}" href="#/note/${enc(n)}">${n}</a>`).join("")}</section>
+  </div>`;
+}
+
+// how the score is made, using the example pair's real figures
+function scoring(data) {
+  const [a, b] = data.perfumes, parts = data.similarity[0].parts;
+  const both = (x, y) => x.filter((v) => y.includes(v));
+  const value = (p, field, say = (v) => v) => (p[field] ? say(p[field]) : "Not recorded");
+  const shared = (list, what) => list.slice(0, 6).map((n) => [capital(n), what]);
+  const percent = (part) => (part == null ? "Not scored" : `${Math.round(part * 100)}% match`);
+  const tabsList = [
+    ["Notes", "leaf", "Start with", "the ingredients", "Shared notes count in full, and close relatives count for half.", percent(parts.notes), shared(both(noteList(a), noteList(b)), "Shared note")],
+    ["Accords", "compare", "Then the", "overall impression", "Accords are the broad feel, such as woody or fresh.", percent(parts.accords), shared(both(a.accords, b.accords), "Shared accord")],
+    ["Family", "search", "Check the", "fragrance family", "Two perfumes either sit in the same family or they don't.", percent(parts.family), [a, b].map((p) => [p.name, value(p, "family")])],
+    ["Strength and year", "plus", "Finish with", "strength and year", "Concentration counts for 10% and release year for 5%.", "15% of the score",
+      [...[a, b].map((p) => [p.name, value(p, "concentration", conc)]), ...[a, b].map((p) => [p.name, value(p, "release_year")])]],
+  ];
+  const address = `#/compare?p=${[a, b].map((p) => enc(p.scento_id)).join(",")}`;
+  return `<section class="chapter scoring">
+    <header class="left" data-in="up"><div><h2>${lines("From first sniff", "to a clear answer")}</h2>
+      <p>Here is how ${esc(a.name)} and ${esc(b.name)} are scored. Missing details are left out and the rest reweighted.</p></div>
+      ${action(address, "Open comparison")}</header>
+    <div class="tabs" role="tablist" data-in="up">${tabsList.map(([name], i) =>
+      `<button type="button" role="tab" aria-selected="${!i}">${name}<i></i></button>`).join("")}</div>
+    <div class="panes" data-in="up">${tabsList.map(([name, mark, one, two, text, verdict, rows], i) => `<div class="pane" role="tabpanel"${i ? " hidden" : ""}>
+      <div class="say"><i class="square">${icon(mark)}</i><h3>${lines(one, two)}</h3><p>${text}</p></div>
+      <div class="stage"><div class="sheet">
+        <p class="sheet-head"><strong>${name}</strong><em class="tag good">${verdict}</em></p>
+        <ol>${rows.map(([label, v], n) => `<li class="seq" style="--i:${n}"><b>${n + 1}</b><span>${esc(label)}</span><small>${esc(v)}</small>${icon("check")}</li>`).join("")
+          || `<li><span>Nothing recorded in common.</span></li>`}</ol></div></div>
+    </div>`).join("")}</div>
+  </section>`;
+}
+
+function showcase(data, sample, families) {
+  const [a, b] = data.perfumes, shared = data.notes.shared_by_all;
+  const card = (n, href, art, title, text) => `<li data-in="${n < 3 ? "up" : "right"}"><a class="white-card" href="${href}">${art}
+    <em class="tag dark">0${n}</em><h3>${title}</h3><p>${text}</p></a></li>`;
+  return `<section class="chapter">
+    <header class="split-head" data-in="up"><p>Every perfume has its notes laid out, and any two can be weighed against each other.</p>
+      <h2>${lines("Notes first.", "Nothing to buy.")}</h2></header>
+    <ul class="rail">
+      ${card(1, `#/compare?p=${[a, b].map((p) => enc(p.scento_id)).join(",")}`,
+        `<div class="art-box"><span class="bubble seq" style="--i:1">What do these two share?</span>
+          <span class="bubble dark seq" style="--i:4">${esc(shared.slice(0, 3).join(", "))} and ${Math.max(0, shared.length - 3)} more.</span></div>`,
+        "Shared notes, spelled out", "See exactly what overlaps and what only one of them has.")}
+      ${card(2, "#/compare", `<div class="art-box green"><span class="who">${esc(a.name)}</span><strong data-count="${data.similarity[0].score}">${data.similarity[0].score}</strong><span class="who">${esc(b.name)}</span></div>`,
+        "A score you can read", "Out of 100, with every part of it shown.")}
+      ${sample ? card(3, link(sample), `<div class="art-box layers">${["top", "middle", "base"].map((level, i) =>
+        `<span class="seq" style="--i:${i + 1}"><small>${capital(level)}</small>${esc(sample.notes[level].slice(0, 2).join(", "))}</span>`).join("")}</div>`,
+        "The whole pyramid", "Top, middle and base notes, in the order they fade.") : ""}
+      ${card(4, "#/families", `<div class="art-box fams">${families.slice(0, 7).map((f, i) => `<span class="seq" style="--i:${i}">${esc(f)}</span>`).join("")}</div>`,
+        "Browse by family", "Find neighbours of something you already wear.")}
+    </ul></section>`;
+}
+
+function assistant(data) {
+  const [a, b] = data.perfumes, shared = data.notes.shared_by_all;
+  const features = [["search", "Find a perfume", "Describe the notes you want and get matches from the catalogue."],
+    ["compare", "Ask what is similar", "Name something you like and see what sits closest to it."],
+    ["leaf", "Understand a note", "Learn what a note smells like and where it appears."]];
+  return `<section class="chapter">
+    <header data-in="up"><h2>${lines("Not sure what to search?", "Ask EDC instead.")}</h2>
+      <p>The assistant answers from the EDC catalogue. It can still be wrong, so check the perfume page.</p></header>
+    <div class="feature">
+      <div class="screen" data-in="left"><p class="screen-head"><i></i>Ask EDC</p>
+        <p class="msg seq" style="--i:1">What fragrance are you looking for?</p>
+        <p class="msg you seq" style="--i:4">Something close to ${esc(a.name)}.</p>
+        <p class="msg seq" style="--i:8">${esc(b.name)} scores ${data.similarity[0].score} of 100 against it.</p>
+        <p class="msg you seq" style="--i:12">What do they share?</p>
+        <p class="msg seq" style="--i:16">${esc(shared.slice(0, 3).join(", "))} and ${Math.max(0, shared.length - 3)} more notes.</p></div>
+      <div data-in="right"><ul class="features">${features.map(([mark, title, text], i) =>
+        `<li class="seq" style="--i:${i * 2}"><h3>${icon(mark)}${title}</h3><p>${text}</p></li>`).join("")}</ul>
+        <button type="button" class="btn solid" data-ask>Ask EDC ${icon("arrow")}</button></div>
+    </div></section>`;
+}
+
+function steps(data) {
+  const [a, b] = data.perfumes;
+  return `<section class="chapter">
+    <header class="split-head reverse" data-in="up"><h2>${lines("Three steps,", "no account")}</h2>
+      <p>Your list stays in your own browser, and a comparison has an address you can share.</p></header>
+    <ol class="steps">
+      <li data-in="left"><div class="white-card"><small>Step 1</small><h3>Search</h3><p>By name, brand or note.</p>
+        <ul class="ticks"><li class="seq" style="--i:1">${icon("check")}${esc(a.name)}</li><li class="seq" style="--i:3">${icon("check")}${esc(b.name)}</li></ul></div></li>
+      <li data-in="up"><div class="dark-card"><small>Step 2</small><h3>Add to compare</h3><p>Pick two, three or four.</p>
+        <span class="meter"><i></i></span><small>2 of 4 places used</small>
+        <ul class="ticks"><li class="seq" style="--i:3">${icon("check")}${esc(a.name)}</li><li class="seq" style="--i:5">${icon("check")}${esc(b.name)}</li></ul></div></li>
+      <li data-in="right"><div class="white-card"><small>Step 3</small><h3>Compare</h3><p>Read the differences line by line.</p>
+        <ul class="ticks"><li class="seq" style="--i:5">${icon("check")}Notes and accords</li><li class="seq" style="--i:7">${icon("check")}Family, strength and year</li></ul></div></li>
+    </ol></section>`;
+}
+
+// what changes from one pair to the next in the opening panel
+const pairHref = (data) => `#/compare?p=${data.perfumes.map((p) => enc(p.scento_id)).join(",")}`;
+const feedRows = (data) => data.notes.shared_by_all.slice(0, 4)
+  .map((n, i) => row(i, "check", n, "In both perfumes", "Shared", i === 1 ? "dark" : i === 2 ? "good" : "")).join("");
+const closenessLine = (data) => `out of 100: how close ${esc(data.perfumes[0].name)} and ${esc(data.perfumes[1].name)} are.`;
+
+function rotate(bento, all) {
+  if (!bento || all.length < 2) return;
+  bento.insertAdjacentHTML("beforeend", `<div class="picker" role="group" aria-label="Example comparisons">${all.map((d, i) =>
+    `<button type="button" aria-pressed="${!i}" aria-label="${esc(d.perfumes.map((p) => p.name).join(" and "))}"><i></i></button>`).join("")}</div>`);
+  const picker = bento.querySelector(".picker"), dots = [...picker.children];
+  const art = bento.querySelector(".art"), feed = bento.querySelector(".rows"), green = bento.querySelector(".green-card");
+  const score = green.querySelector("strong");
+  let at = 0, turn = 0;
+  const write = (data) => {
+    const [a, b] = data.perfumes, from = Number(score.dataset.count), to = data.similarity[0].score;
+    art.href = pairHref(data);
+    art.querySelector(".top").innerHTML = `<small>${esc(a.brand)}</small>${esc(a.name)}`;
+    art.querySelector(".bottom").innerHTML = `<small>${esc(b.brand)}</small>${esc(b.name)}`;
+    art.querySelector(".meet").innerHTML = `${data.notes.shared_by_all.length}<small>shared notes</small>`;
+    feed.innerHTML = feedRows(data);
+    green.querySelector("p").innerHTML = closenessLine(data);
+    score.dataset.count = to;
+    tween(score, from, to);
+  };
+  const show = (next) => {
+    if (next === at) return;
+    at = next;
+    dots.forEach((d, i) => d.setAttribute("aria-pressed", i === next));
+    clearTimeout(turn);
+    if (calm()) return write(all[next]);
+    // out, rewrite while hidden, back in: the cards themselves never move
+    bento.classList.remove("turned");
+    bento.classList.add("turning");
+    turn = setTimeout(() => {
+      write(all[next]);
+      bento.classList.remove("turning");
+      bento.classList.add("turned");
+    }, 420);
+  };
+  dots.forEach((d, i) => d.addEventListener("click", () => show(i)));
+  picker.addEventListener("animationend", (e) => { if (e.animationName === "fill") show((at + 1) % all.length); });
 }
 
 async function home() {
-  const [data, notes, brands, example, lead, ...found] = await Promise.all([
+  const [data, notes, brands, example, sample, ...more] = await Promise.all([
     once("/facets"), once("/notes"), once("/brands"),
-    once(`/compare?perfumes=${EXAMPLE.join(",")}`).catch(() => null),
-    ...[PICK, ...BESIDE].map((id) => once(`/perfume/${id}`).catch(() => null)),
+    once(`/compare?perfumes=${PAIR.join(",")}`).catch(() => null),
+    once("/perfume/dior-sauvage-eau-de-parfum").catch(() => null),
+    ...MORE_PAIRS.map((pair) => once(`/compare?perfumes=${pair.join(",")}`).catch(() => null)),
   ]);
-  const beside = found.filter(Boolean);
-  const top = (list) => [...list].sort((a, b) => b.perfumes - a.perfumes).slice(0, 6);
-  const featured = FEATURED_NOTES.map((name) => notes.find((n) => n.name === name)).filter(Boolean);
   return () => {
     main.innerHTML = `
-      <section class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">Compare, explore, discover</p>
-          <h1>Compare fragrances side by side</h1>
-          <p>See how two to four perfumes differ, note by note. Choose from ${data.total.toLocaleString("en")} designer and niche scents.</p>
-          <div class="finder pill"></div>
-        </div>
-        ${example ? specimen(example) : ""}
+      <section class="hero" data-in="up">
+        <h1>${lines("Two scents, side by side.", "Differences made clear.")}</h1>
+        <p>EDC compares ${data.total.toLocaleString("en")} designer and niche perfumes, note by note. Nothing for sale, no sign-up.</p>
+        <div class="finder pill"></div>
       </section>
-      <nav class="shortcuts" aria-label="Start here">
-        <a class="card" href="#/browse">${icon("search")}<span><strong>Search perfumes</strong>Find a perfume to compare</span></a>
-        <a class="card" href="#/compare">${icon("compare")}<span><strong>Compare fragrances</strong>Side by side, up to four</span></a>
-        <a class="card" href="#/notes">${icon("leaf")}<span><strong>Discover fragrances</strong>By notes and families</span></a>
-      </nav>
-      <div class="editorial">
-        ${lead ? `<section class="card pick">
-          ${photo(lead)}
-          <p class="eyebrow">Editor’s pick</p>
-          <h2>${esc(lead.brand)} ${esc(lead.name)}</h2>
-          ${lead.family ? `<p>A ${esc(lead.family)} composition.</p>` : ""}
-          ${pyramid(lead.notes)}
-          <a class="btn solid" href="${link(lead)}">View details ${icon("arrow")}</a>
-        </section>` : ""}
-        <ul class="card beside">${beside.map((p) => `<li><a href="${link(p)}">${photo(p)}
-          <span><small>${esc(p.brand)}</small><strong>${esc(p.name)}</strong><small>${esc(conc(p.concentration))}</small></span></a></li>`).join("")}</ul>
-        <section class="card feature-notes">
-          <p class="eyebrow">Explore by note</p>
-          <h2>Fragrance notes encyclopedia</h2>
-          <dl>${featured.map((n) => `<div>${photo(n)}<dt><a href="#/note/${enc(n.name)}">${esc(n.name)}</a></dt><dd>${esc(n.smell || "")}</dd></div>`).join("")}</dl>
-          <a class="more" href="#/notes">Explore all notes ${icon("arrow")}</a>
-        </section>
-      </div>
-      <section class="band"><h2><a href="#/families">Fragrance families</a></h2>
-        <ul class="tiles">${data.families.map((f) => `<li><a class="card" href="#/browse?family=${enc(f)}">${esc(f)}</a></li>`).join("")}</ul></section>
-      <section class="band split">
-        <div class="card"><h2>Common notes</h2>${bars(top(notes), "note")}</div>
-        <div class="card"><h2>Largest collections</h2>${bars(top(brands), "brand")}</div>
-      </section>`;
-    finder(main.querySelector(".finder"), { label: "Search perfumes, brands or notes…" });
+      ${example ? hero(data, example) : ""}
+      <section class="chapter">
+        <header data-in="up"><h2>${lines("A catalogue built for", "honest comparison.")}</h2>
+          <p>Only perfumes with their core details filled in are shown.</p></header>
+        <ul class="stats">${[
+          ["left", "compare", data.total, "Perfumes", "Designer and niche scents, each with its notes laid out.", "#/browse"],
+          ["up", "search", brands.length, "Brands", "From the big houses to small independent makers.", "#/brands"],
+          ["right", "leaf", notes.length, "Notes", "Every note links to the perfumes that contain it.", "#/notes"],
+        ].map(([from, mark, count, title, text, href]) => `<li data-in="${from}"><a class="white-card" href="${href}">
+          <i class="badge seq" style="--i:1">${icon(mark)}</i><strong data-count="${count}">${count.toLocaleString("en")}</strong>
+          <h3>${title}</h3><p>${text}</p></a></li>`).join("")}</ul>
+      </section>
+      ${example ? scoring(example) + showcase(example, sample, data.families) + assistant(example) + steps(example) : ""}`;
+    finder(main.querySelector(".finder"), { label: "Perfume or note" });
     const pill = main.querySelector(".pill");
-    pill.insertAdjacentHTML("afterbegin", icon("search"));
-    pill.insertAdjacentHTML("beforeend", `<button type="button" class="go" aria-label="Search">${icon("arrow")}</button>`);
+    pill.insertAdjacentHTML("beforeend", `<button type="button" class="btn solid go">Search</button>`);
     pill.querySelector(".go").addEventListener("click", () => {
       const input = pill.querySelector("input");
       if (input.value.trim().length < 2) return input.focus();
       input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
+    main.querySelector("[data-ask]")?.addEventListener("click", () => document.getElementById("edc-launch")?.click());
+    tabs(main.querySelector(".scoring"));
+    if (example) rotate(main.querySelector(".bento"), [example, ...more.filter(Boolean)]);
   };
 }
 
@@ -249,19 +415,16 @@ function bars(list, kind) {
 async function brandsPage() {
   const brands = await once("/brands");
   const groups = {};
-  brands.forEach((b) => (groups[/[a-z]/i.test(b.name[0]) ? b.name[0].toUpperCase() : "#"] ||= []).push(b));
+  brands.forEach((b) => (groups[initial(b.name)] ||= []).push(b));
   const letters = Object.keys(groups).sort();
   return () => {
     main.innerHTML = `${pageHead("Brands", `${brands.length} perfume houses, from A to Z.`)}
-      <div class="tools">${filterBox("Filter brands")}<div class="letters">${letters.map((l) =>
-        `<button type="button" data-jump="${l}">${l}</button>`).join("")}</div></div>
+      <div class="tools">${filterBox("Filter brands")}${letterBar(brands.map((b) => b.name))}</div>
       <p class="none" hidden>No brand matches that.</p>
       ${letters.map((l) => `<section class="section" data-group id="letter-${l}"><h2>${l}</h2>
         <ul class="directory">${groups[l].map((b) => `<li data-name="${esc(b.name.toLowerCase())}"><a href="#/brand/${enc(b.name)}">
           <strong>${esc(b.name)}</strong><small>${[b.country, plural(b.perfumes)].filter(Boolean).map(esc).join(", ")}</small></a></li>`).join("")}</ul>
       </section>`).join("")}`;
-    main.querySelectorAll("[data-jump]").forEach((b) => b.addEventListener("click",
-      () => document.getElementById(`letter-${b.dataset.jump}`).scrollIntoView({ block: "start" })));
     quickFilter();
   };
 }
@@ -272,7 +435,7 @@ async function notesPage() {
   notes.forEach((n) => (groups[n.material_family || "Other"] ||= []).push(n));
   return () => {
     main.innerHTML = `${pageHead("Notes", `${notes.length} ingredients and accords. Open one to read how it smells.`)}
-      <div class="tools">${filterBox("Filter notes")}</div>
+      <div class="tools">${filterBox("Filter notes")}${letterBar(notes.map((n) => n.name))}</div>
       <p class="none" hidden>No note matches that.</p>
       ${Object.keys(groups).sort().map((g) => `<section class="section" data-group><h2>${esc(g)}</h2>
         <ul class="cards">${groups[g].map((n) => `<li data-name="${esc(n.name.toLowerCase())}"><a href="#/note/${enc(n.name)}">
@@ -326,19 +489,20 @@ async function detail(kind, name, params) {
   const data = await once(`/filter?${key}=${enc(name)}&limit=24&page=${page}`);
   const pages = Math.ceil(data.total / 24);
   const facts = (kind === "brand"
-    ? [item.country, item.founded && `Founded ${item.founded}`] : [item.material_family])
-    .filter(Boolean).map(esc).join(", ");
+    ? [item.country, item.founded && `founded ${item.founded}`, plural(data.total)]
+    : [item.material_family, `in ${plural(data.total)}`]).filter(Boolean).map(esc).join(", ");
+  const step = (to, text, on) => on ? `<a class="btn" href="#/${kind}/${enc(name)}?page=${to}">${text}</a>`
+    : `<span class="btn" aria-disabled="true">${text}</span>`;
   return () => {
     document.title = `${name} | EDC`;
     main.innerHTML = `${pageHead(name, [facts, esc(item.about || item.smell || "")].filter(Boolean).join("<br>"),
         [[`#/${kind}s`, kind === "brand" ? "Brands" : "Notes"]])}
       ${photo(item)}
-      <h2 class="count">${plural(data.total)}</h2>
       ${grid(data.results)}
       ${pages > 1 ? `<div class="pager">
-        ${page > 1 ? `<a class="btn" href="#/${kind}/${enc(name)}?page=${page - 1}">Previous</a>` : ""}
+        ${step(page - 1, "Previous", page > 1)}
         <span>Page ${page} of ${pages}</span>
-        ${page < pages ? `<a class="btn" href="#/${kind}/${enc(name)}?page=${page + 1}">Next</a>` : ""}</div>` : ""}`;
+        ${step(page + 1, "Next", page < pages)}</div>` : ""}`;
   };
 }
 
@@ -466,7 +630,7 @@ async function browse(params) {
 
   return () => {
     main.innerHTML = `
-      ${pageHead("Perfumes", "Filter by brand, accord, family, strength, audience or notes.")}
+      ${pageHead("Perfumes", `${data.total.toLocaleString("en")} ${data.total === 1 ? "perfume" : "perfumes"}. Filter by brand, accord, family, strength, audience or notes.`)}
       <button type="button" class="btn filter-toggle" aria-expanded="false">Filters</button>
       <div class="browse">
         <form class="filters">
@@ -476,7 +640,7 @@ async function browse(params) {
           ${facets.accords.length ? select("accord", "Main accord", facets.accords, capital) : ""}
           ${facets.genders.length ? select("gender", "Marketed to", facets.genders, gender) : ""}
           <label for="note">Notes</label>
-          <input id="note" type="text" list="note-list" placeholder="Type a note, then press Enter">
+          <input id="note" type="text" list="note-list" placeholder="Add a note">
           <datalist id="note-list">${facets.notes.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
           <div class="chips">${chosen.map((n) =>
             `<button type="button" data-note="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(n)} ×</button>`).join("")}</div>
@@ -486,7 +650,6 @@ async function browse(params) {
           <a href="#/browse">Clear filters</a>
         </form>
         <div>
-          <p>${data.total.toLocaleString("en")} ${data.total === 1 ? "perfume" : "perfumes"}</p>
           ${grid(data.results)}
           ${data.total ? `<div class="pager">
             <button class="btn" data-page="${state.page - 1}" ${state.page <= 1 ? "disabled" : ""}>Previous</button>
@@ -524,12 +687,14 @@ async function compare(params) {
   const perfumes = found.filter(Boolean);
   const ids = perfumes.map((p) => p.scento_id);
   savePicks(ids);
-  const data = ids.length > 1 ? await api(`/compare?perfumes=${ids.map(enc).join(",")}`) : null;
+  const data = ids.length > 1 ? await api(`/compare?perfumes=${ids.map(enc).join(",")}`)
+    : ids.length ? { perfumes, similarity: [], related_notes: [], differences: {}, notes: { shared_by_all: [], shared_by_some: [] } } : null;
+  const pair = ids.length > 1;
   const address = () => (picks().length ? `#/compare?p=${picks().map(enc).join(",")}` : "#/compare");
 
   const mark = (note) => data.notes.shared_by_all.includes(note) ? "all"
     : data.notes.shared_by_some.includes(note) ? "some" : "";
-  const difference = (field) => ({ true: "Differs", false: "Same", null: "Not known for all" }[data.differences[field]]);
+  const difference = (field) => (pair ? { true: "Differs", false: "Same", null: "Not known for all" }[data.differences[field]] : "");
   const line = (label, cell, hint = "", same = false) => `<tr class="${same ? "same" : ""}"><th scope="row">${label}<small>${hint}</small></th>
     ${data.perfumes.map((p) => `<td>${cell(p)}</td>`).join("")}</tr>`;
   const fact = (label, field, cell) => line(label, cell, difference(field), data.differences[field] === false);
@@ -541,11 +706,11 @@ async function compare(params) {
           <button class="link" data-remove="${esc(perfumes[i].scento_id)}">Remove</button></li>`
       : `<li class="slot"><button type="button" data-add><span>+</span>Add a perfume</button></li>`).join("");
     main.innerHTML = `
-      ${pageHead("Compare", data ? "" : "Choose two to four perfumes to see them side by side.")}
+      ${pageHead("Compare", pair ? "" : data ? "Add another perfume to see the two side by side." : "Choose up to four perfumes to see them side by side.")}
       ${ids.length < 4 ? `<div class="finder page-search"></div>` : ""}
       <ul class="slots">${slots}</ul>
       ${data ? `
-        <div class="tools"><div class="key"><span><span style="background:var(--accent)"></span>Note in all of them</span>
+        ${pair ? `<div class="tools"><div class="key">${data.notes.shared_by_all.length ? `<span><span style="background:var(--accent)"></span>Note in all of them</span>` : ""}
             ${ids.length > 2 ? `<span><span style="background:var(--raised)"></span>Note in some of them</span>` : ""}</div>
           <label><input type="checkbox" id="only-diff"> Hide rows that are the same</label>
           <button type="button" class="btn" id="copy">Copy link</button></div>
@@ -556,8 +721,8 @@ async function compare(params) {
           }).join("")}</ul>
           ${data.related_notes.map((r) => `<p class="caption">Related ${esc(r.family)} notes appear here:
             ${[...new Set(Object.values(r.notes).flat())].map(esc).join(", ")}.</p>`).join("")}
-          <p class="caption">An estimate from the data, not a measure of how they smell.</p></section>
-        <div class="table-wrap"><table class="compare" style="min-width:${9 + data.perfumes.length * 12}rem">
+          <p class="caption">An estimate from the data, not a measure of how they smell.</p></section>` : ""}
+        <div class="table-wrap"><table class="compare" style="--n:${data.perfumes.length}">
           <thead><tr><th class="corner"></th>${data.perfumes.map((p) => `<th scope="col">
             <a href="${link(p)}">${esc(p.name)}</a>${esc(p.brand)}</th>`).join("")}</tr></thead>
           <tbody>
@@ -572,8 +737,8 @@ async function compare(params) {
               (p) => `<ul>${p.notes[level].map((n) => `<li><span class="${mark(n)}">${esc(n)}</span></li>`).join("")}</ul>`)).join("")}
             ${line("Source", (p) => esc(p.label))}
           </tbody></table></div>`
-      : `<p class="caption">${perfumes.length ? "Add one more to start the comparison." : "Not sure where to begin? Try an example."}</p>
-         ${perfumes.length ? "" : `<a class="btn" href="#/compare?p=creed-aventus,armaf-club-de-nuit-intense-man">Compare Aventus and Club de Nuit</a>`}`}`;
+      : `<p class="caption">Not sure where to begin? Try an example.</p>
+         <a class="btn" href="#/compare?p=creed-aventus,armaf-club-de-nuit-intense-man">Compare Aventus and Club de Nuit</a>`}`;
     const redraw = () => { history.replaceState(null, "", address()); showTray(); render(); };
     const box = main.querySelector(".finder");
     if (box) finder(box, { label: "Add a perfume", onPick: (id) => {
@@ -596,7 +761,8 @@ async function missing() {
 }
 
 // ---------- motion ----------
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const calm = () => document.documentElement.dataset.still === "1"
+  || matchMedia("(prefers-reduced-motion: reduce)").matches;
 let shownPath = null;   // the page on screen
 let morph = null;       // the perfume name that was clicked, to glide into the next title
 
@@ -625,29 +791,15 @@ function present(draw, path) {
   return transition.updateCallbackDone;
 }
 
-let watcher;
 function enliven() {
   // items arrive one after another
   [".grid > li", ".tiles > li", ".cards > li", ".directory > li", ".chiplist > li",
-    ".pyramid dd a", ".shortcuts > a", ".scores li"].forEach((selector) =>
+    ".pyramid dd a", ".scores li", ".slots > li"].forEach((selector) =>
     main.querySelectorAll(selector).forEach((el, i) => el.style.setProperty("--i", Math.min(i, 14))));
-  if (calm()) return;
-  main.querySelectorAll(".score").forEach(countUp);
-  // sections further down appear as they are reached
-  watcher?.disconnect();
-  if (!window.IntersectionObserver) return;
-  watcher = new IntersectionObserver((entries) => entries.forEach((entry) => {
-    if (!entry.isIntersecting) return;
-    entry.target.classList.remove("waiting");
-    watcher.unobserve(entry.target);
-  }), { rootMargin: "0px 0px -40px" });
-  main.querySelectorAll(".band, .section, .editorial").forEach((el) => {
-    if (el.getBoundingClientRect().top < innerHeight) return;
-    el.classList.add("reveal", "waiting");
-    watcher.observe(el);
-  });
+  main.querySelectorAll(".page-head, .section, .band, .table-wrap").forEach((el) => (el.dataset.in = "up"));
+  stage();
+  if (!calm()) main.querySelectorAll(".score").forEach(countUp);
 }
-
 function countUp(el) {
   const text = el.firstChild;
   const target = Number(text?.textContent);
@@ -661,6 +813,59 @@ function countUp(el) {
   };
   requestAnimationFrame(step);
 }
+
+// ---------- sections that build themselves ----------
+function tween(text, from, to, suffix = "") {
+  const write = (v) => (text.textContent = v.toLocaleString("en") + suffix);
+  if (calm()) return write(to);
+  const start = performance.now();
+  const step = (time) => {
+    const t = Math.min(1, Math.max(0, (time - start) / 1200));
+    write(Math.round(from + (to - from) * (1 - (1 - t) ** 3)));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// tabs move on by themselves until someone chooses one
+function tabs(root) {
+  if (!root) return;
+  const buttons = [...root.querySelectorAll('[role="tab"]')], panes = [...root.querySelectorAll(".pane")];
+  const show = (next) => {
+    buttons.forEach((b, i) => b.setAttribute("aria-selected", i === next));
+    panes.forEach((p, i) => (p.hidden = i !== next));
+  };
+  buttons.forEach((b, i) => b.addEventListener("click", () => { root.classList.add("chosen"); show(i); }));
+  root.addEventListener("animationend", (e) => {
+    if (e.animationName === "fill") show((buttons.findIndex((b) => b.getAttribute("aria-selected") === "true") + 1) % buttons.length);
+  });
+}
+
+// anything marked data-in waits off stage until it is scrolled to
+let stagehand;
+function stage() {
+  stagehand?.disconnect();
+  if (calm() || !window.IntersectionObserver) return;
+  stagehand = new IntersectionObserver((entries) => entries.filter((e) => e.isIntersecting).forEach(({ target }, order) => {
+    stagehand.unobserve(target);
+    const delay = Math.min(order, 5) * 110;
+    target.style.setProperty("--d", `${delay}ms`);
+    target.classList.add("in");
+    target.querySelectorAll("[data-count]").forEach((el) => {
+      const to = Number(el.dataset.count), suffix = el.dataset.suffix || "";
+      el.textContent = "0" + suffix;
+      setTimeout(() => tween(el, 0, to, suffix), 450 + delay);
+    });
+  }), { rootMargin: "0px 0px -10%" });
+  main.querySelectorAll("[data-in]").forEach((el) => {
+    el.classList.add("armed");
+    stagehand.observe(el);
+  });
+}
+
+// the large name at the foot of every page rises as you reach it
+// the header turns to glass once the page is scrolled
+addEventListener("scroll", () => document.querySelector(".masthead").classList.toggle("stuck", scrollY > 24), { passive: true });
 
 // ---------- routing ----------
 let current = 0;
@@ -714,6 +919,9 @@ function openPanel(button) {
 }
 Object.keys(panels).forEach((b) => document.getElementById(b).addEventListener("click", () => openPanel(b)));
 window.addEventListener("hashchange", () => openPanel(null));
+// the search box and menu close on Escape or a click elsewhere
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") openPanel(null); });
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".masthead")) openPanel(null); });
 render();
 
 // ---------- light, dark or follow the device ----------

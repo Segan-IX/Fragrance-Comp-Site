@@ -3,20 +3,19 @@
 <head>
   <meta charset="utf-8">
   <script>/* theme: set before the page paints */
-    try { document.documentElement.dataset.mode = localStorage.getItem("theme") || "dark"; }
-    catch { document.documentElement.dataset.mode = "dark"; }</script>
+    try { document.documentElement.dataset.mode = localStorage.getItem("theme") || "light"; }
+    catch { document.documentElement.dataset.mode = "light"; }</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EDC | Eau de Contraste</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@96,700&family=Newsreader:opsz,wght@6..72,400..800&family=Figtree:wght@400..700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="masthead">
     <a class="wordmark" href="#/" aria-label="EDC, Eau de Contraste, home">EDC</a>
-    <span class="tagline">Eau de Contraste<small>Perfume comparison</small></span>
     <nav class="links" aria-label="Main">
       <a href="#/browse" data-nav="browse">Perfumes</a>
       <a href="#/brands" data-nav="brands">Brands</a>
@@ -39,9 +38,9 @@
   </header>
   <main id="main" tabindex="-1"></main>
   <footer>
-    <div class="themes" role="group" aria-label="Theme"><button type="button" data-set-mode="dark">Dark</button><button type="button" data-set-mode="light">Light</button><button type="button" data-set-mode="system">System</button></div>
     <div class="foot">
-      <div><a class="wordmark" href="#/">EDC</a><p>Eau de Contraste. Perfume comparison.</p></div>
+      <div><a class="wordmark" href="#/">EDC</a><p>Eau de Contraste. Perfume comparison.</p>
+        <div class="themes" role="group" aria-label="Theme"><button type="button" data-set-mode="dark">Dark</button><button type="button" data-set-mode="light">Light</button><button type="button" data-set-mode="system">System</button></div></div>
       <nav aria-label="Explore"><strong>Explore</strong><a href="#/browse">Perfumes</a><a href="#/brands">Brands</a><a href="#/notes">Notes</a></nav>
       <nav aria-label="More"><strong>More</strong><a href="#/families">Families</a><a href="#/perfumers">Perfumers</a><a href="#/compare">Compare</a><a href="#/about">About</a></nav>
     </div>

@@ -142,22 +142,27 @@
 
   const style = el("style");
   style.textContent = `
-  #edc-launch{position:fixed;right:1.25rem;bottom:1.25rem;z-index:80;display:flex;align-items:center;gap:.55rem;border:1px solid var(--border);border-radius:99px;background:var(--accent);color:var(--on-accent);padding:.8rem 1.25rem;font:600 .95rem var(--text);cursor:pointer;box-shadow:0 8px 28px #0004}
-  body:has(#tray:not([hidden])) #edc-launch{bottom:6.5rem}
-  #edc-panel{position:fixed;right:1.25rem;bottom:1.25rem;z-index:90;width:min(27rem,calc(100vw - 2rem));height:min(42rem,calc(100dvh - 2.5rem));display:flex;flex-direction:column;background:var(--card);color:var(--text-1);border:1px solid var(--border);border-radius:1.25rem;box-shadow:0 20px 60px #0006;overflow:hidden;animation:edc-in .28s cubic-bezier(.2,.7,.2,1)}
+  #edc-launch{position:fixed;right:1.25rem;bottom:1.25rem;z-index:80;display:flex;align-items:center;gap:.7rem;min-height:3.6rem;border:1px solid #10120E;border-radius:1.1rem;background:linear-gradient(#2E3228,#10120E 60%);color:#fff;padding:.5rem 1.4rem .5rem .55rem;font:600 1.05rem var(--text);cursor:pointer;box-shadow:0 0 0 4px rgb(108 191 46/.35),0 18px 36px -12px rgb(0 0 0/.55);transition:translate .4s cubic-bezier(.22,1,.36,1),box-shadow .4s}
+  #edc-launch:hover{translate:0 -3px;box-shadow:0 0 0 6px rgb(108 191 46/.5),0 22px 40px -12px rgb(0 0 0/.55)}
+  #edc-launch i{position:relative;width:2.6rem;height:2.6rem;border-radius:.75rem;background:linear-gradient(140deg,#8BD85F,#2F8A14);flex:none}
+  #edc-launch i::before,#edc-launch i::after{content:"";position:absolute;left:.8rem;width:1rem;height:1rem;border-radius:50%}
+  #edc-launch i::before{top:.5rem;background:#fff}
+  #edc-launch i::after{bottom:.5rem;background:rgb(255 255 255/.65)}
+  body:has(#tray:not([hidden])) #edc-launch{bottom:calc(var(--tray-h,5rem) + 1.5rem)}
+  #edc-panel{position:fixed;right:1.25rem;bottom:1.25rem;z-index:90;width:min(27rem,calc(100vw - 2rem));height:min(42rem,calc(100dvh - 2.5rem));display:flex;flex-direction:column;background:var(--card);color:var(--text-1);border:1px solid var(--border);border-radius:1.4rem;box-shadow:0 24px 70px -14px rgb(0 0 0/.45);overflow:hidden;transform-origin:calc(100% - 3rem) calc(100% - 2rem)}
   #edc-panel[hidden],#edc-launch[hidden]{display:none}
-  @keyframes edc-in{from{opacity:0;transform:translateY(14px)}}
-  #edc-panel header{display:flex;align-items:center;gap:.25rem;padding:.85rem .85rem .85rem 1.25rem;border-bottom:1px solid var(--border)}
+  #edc-panel header{display:flex;align-items:center;gap:.25rem;padding:1rem .85rem 1rem 1.25rem;background:#14170F;color:#fff}
   #edc-panel h2{flex:1;font:500 1.35rem var(--display);margin:0}
-  #edc-panel header button{background:none;border:0;border-radius:99px;color:var(--text-2);font:500 .85rem var(--text);padding:.45rem .7rem;cursor:pointer}
-  #edc-panel header button:hover{background:var(--raised);color:var(--text-1)}
+  #edc-panel header button{background:none;border:0;border-radius:99px;color:#fff;font:600 .85rem var(--text);padding:.45rem .7rem;cursor:pointer}
+  #edc-panel header button:hover{background:rgb(255 255 255/.18)}
+  #edc-panel header :focus-visible{outline-color:#fff}
   #edc-log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:1.25rem;display:flex;flex-direction:column;gap:1rem;font-size:.95rem;line-height:1.55}
   #edc-log>*{flex:none}
   .edc-welcome{font:500 1.55rem/1.25 var(--display);margin:0}
   .edc-starters{display:grid;gap:.5rem}
   .edc-starters button{text-align:left;background:var(--raised);color:var(--text-1);border:1px solid var(--border);border-radius:.8rem;padding:.75rem .9rem;font:500 .92rem var(--text);cursor:pointer}
   .edc-starters button:hover,.edc-card:hover{border-color:var(--accent)}
-  .edc-you{align-self:flex-end;max-width:85%;background:var(--raised);border-radius:1rem 1rem .25rem 1rem;padding:.65rem .9rem;margin:0;overflow-wrap:anywhere}
+  .edc-you{align-self:flex-end;max-width:85%;background:var(--accent);color:var(--on-accent);border-radius:1rem 1rem .25rem 1rem;padding:.65rem .9rem;margin:0;overflow-wrap:anywhere}
   .edc-answer{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
   .edc-status{margin:0;color:var(--text-2)}
   .edc-error{margin:0;border:1px solid var(--border);border-radius:.8rem;padding:.75rem .9rem}
@@ -172,10 +177,47 @@
   #edc-send:disabled{opacity:.5;cursor:default}
   .edc-note{margin:0;padding:0 1rem .7rem;color:var(--text-2);font-size:.72rem;line-height:1.4}
   @media (max-width:34rem){#edc-panel{inset:0;width:auto;height:100dvh;border:0;border-radius:0}}
-  @media (prefers-reduced-motion:reduce){#edc-panel{animation:none}}`;
+  @keyframes edc-rise{from{opacity:0;translate:0 14px}}
+  @keyframes edc-dot{50%{opacity:.25;translate:0 -4px}}
+  .edc-status::after{content:"";display:inline-block;width:.4rem;height:.4rem;margin-left:.6rem;border-radius:50%;background:var(--green);box-shadow:.65rem 0 var(--green),1.3rem 0 var(--green)}
+  @media (prefers-reduced-motion:no-preference){
+    .edc-starters button{animation:edc-rise .6s cubic-bezier(.22,1,.36,1) .25s backwards;transition:translate .3s,border-color .25s}
+    .edc-starters button:nth-child(2){animation-delay:.33s}.edc-starters button:nth-child(3){animation-delay:.41s}.edc-starters button:nth-child(4){animation-delay:.49s}
+    .edc-starters button:hover{translate:4px 0}
+    .edc-you,.edc-answer,.edc-status,.edc-card,.edc-welcome{animation:edc-rise .6s cubic-bezier(.22,1,.36,1) backwards}
+    .edc-card:nth-child(2){animation-delay:.1s}.edc-card:nth-child(3){animation-delay:.2s}
+    .edc-status::after{animation:edc-dot .9s ease-in-out infinite}
+  }
+  /* liquid fill: a tilted wave rises through the button and the colours swap */
+  #edc-launch,.edc-starters button,#edc-send,#edc-panel header button{position:relative;isolation:isolate;overflow:hidden;--ink:var(--accent);--on-ink:var(--on-accent)}
+  #edc-launch{position:fixed;--ink:#F8F8F5;--on-ink:#10120E}
+  #edc-send{--ink:var(--raised);--on-ink:var(--text-1)}
+  #edc-panel header button{--ink:#fff;--on-ink:#10120E}
+  :is(#edc-launch,.edc-starters button,#edc-send,#edc-panel header button)::before,
+  :is(#edc-launch,.edc-starters button,#edc-send,#edc-panel header button)::after{content:"";position:absolute;z-index:-1;left:50%;top:115%;width:125%;min-width:9rem;aspect-ratio:1;translate:-50% 0;border-radius:43%;pointer-events:none;background:#8BD85F}
+  :is(#edc-launch,.edc-starters button,#edc-send,#edc-panel header button)::after{background:var(--ink)}
+  @media (hover:hover){
+    :is(#edc-launch,.edc-starters button,#edc-send:enabled,#edc-panel header button):hover{color:var(--on-ink)}
+    :is(#edc-launch,.edc-starters button,#edc-send:enabled,#edc-panel header button):hover::before,
+    :is(#edc-launch,.edc-starters button,#edc-send:enabled,#edc-panel header button):hover::after{top:50%;translate:-50% -50%}
+  }
+  :is(#edc-launch,.edc-starters button,#edc-send:enabled,#edc-panel header button):focus-visible{color:var(--on-ink)}
+  :is(#edc-launch,.edc-starters button,#edc-send:enabled,#edc-panel header button):focus-visible::before,
+  :is(#edc-launch,.edc-starters button,#edc-send:enabled,#edc-panel header button):focus-visible::after{top:50%;translate:-50% -50%}
+  @media (prefers-reduced-motion:no-preference){
+    @keyframes edc-swell{to{rotate:360deg}}
+    #edc-launch{transition:translate .4s cubic-bezier(.22,1,.36,1),box-shadow .4s,color .35s .15s}
+    #edc-send,#edc-panel header button{transition:color .35s .15s}
+    .edc-starters button{transition:translate .3s,border-color .25s,color .35s .15s}
+    :is(#edc-launch,.edc-starters button,#edc-send,#edc-panel header button)::before{transition:top .65s cubic-bezier(.3,.8,.3,1),translate .65s cubic-bezier(.3,.8,.3,1)}
+    :is(#edc-launch,.edc-starters button,#edc-send,#edc-panel header button)::after{transition:top .75s cubic-bezier(.3,.8,.3,1) .1s,translate .75s cubic-bezier(.3,.8,.3,1) .1s}
+    :is(#edc-launch,.edc-starters button,#edc-send,#edc-panel header button):is(:hover,:focus-visible)::before{animation:edc-swell 2.6s linear infinite}
+    :is(#edc-launch,.edc-starters button,#edc-send,#edc-panel header button):is(:hover,:focus-visible)::after{animation:edc-swell 3.4s linear infinite reverse}
+  }`;
   document.head.append(style);
 
   const launch = el("button", "", "Ask EDC");
+  launch.prepend(el("i"));
   launch.id = "edc-launch"; launch.type = "button";
   const panel = el("section"); panel.id = "edc-panel"; panel.hidden = true;
   panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "EDC assistant");
@@ -200,9 +242,33 @@
     log.replaceChildren(el("p", "edc-welcome", "Welcome to EDC. What fragrance are you looking for?"), starters);
   }
 
+  // the panel grows out of the button and folds back into it
+  const SILK = "cubic-bezier(.22,1,.36,1)";
+  const shut = { opacity: 0, transform: "translateY(24px) scale(.86)", clipPath: "inset(45% 0 0 40% round 2rem)" };
+  const wide = { opacity: 1, transform: "none", clipPath: "inset(0 0 0 0 round 1.5rem)" };
+  const still = () => document.documentElement.dataset.still === "1" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let moving = null;
   const open = (yes) => {
-    panel.hidden = !yes; launch.hidden = yes;
-    (yes ? input : launch).focus();
+    const from = moving && !panel.hidden   // turn around from wherever it has got to
+      ? (({ opacity, transform, clipPath }) => ({ opacity, transform, clipPath }))(getComputedStyle(panel)) : null;
+    moving?.cancel(); moving = null;
+    if (yes) {
+      panel.hidden = false; panel.inert = false; launch.hidden = true;
+      if (!still()) moving = panel.animate([from || shut, wide], { duration: 560, easing: SILK });
+      input.focus({ preventScroll: true });
+      return;
+    }
+    const done = () => {
+      moving = null;
+      panel.hidden = true; launch.hidden = false;
+      if (!still()) launch.animate([{ opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1 }], { duration: 450, easing: SILK });
+      launch.focus({ preventScroll: true });
+    };
+    if (still()) return done();
+    panel.inert = true;
+    moving = panel.animate([from || wide, shut], { duration: 380, easing: "cubic-bezier(.5,0,.75,.2)", fill: "forwards" });
+    const closing = moving;
+    closing.onfinish = () => { done(); closing.cancel(); };
   };
   const grow = () => { input.style.height = "auto"; input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`; };
 
